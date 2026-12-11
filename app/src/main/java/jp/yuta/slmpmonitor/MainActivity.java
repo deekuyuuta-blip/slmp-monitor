@@ -350,7 +350,7 @@ public class MainActivity extends Activity implements PlcLink.Listener {
         String plc = store.plcIp();
         String warn = (!plc.isEmpty() && !NetUtil.sameSubnet24(plc)) ? "\n※ スマホと別のネットワークのようです" : "";
         ipText.setText("PLC: " + (plc.isEmpty() ? "未設定（接続元を制限しない）" : plc)
-                + "：" + store.plcPort() + "（" + (store.plcUdp() ? "UDP" : "TCP") + "）"
+                + "：" + store.plcPort() + "（" + (store.plcUdp() ? "UDP" : "TCP") + (store.plcAscii() ? "・ASCII" : "") + "）"
                 + "\nこのスマホのIP: " + NetUtil.phoneIps() + warn);
     }
 

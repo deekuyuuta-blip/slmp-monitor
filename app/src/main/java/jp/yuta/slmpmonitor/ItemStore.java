@@ -42,6 +42,8 @@ final class ItemStore {
 
     boolean plcUdp() { return prefs.getInt("plcUdp", 1) == 1; }
     void savePlcUdp(boolean udp) { prefs.edit().putInt("plcUdp", udp ? 1 : 0).apply(); }
+    boolean plcAscii() { return prefs.getInt("plcAscii", 0) == 1; }
+    void savePlcAscii(boolean a) { prefs.edit().putInt("plcAscii", a ? 1 : 0).apply(); }
 
     /** 読出し周期（ms） */
     int pollMs() { return prefs.getInt("pollMs", 200); }

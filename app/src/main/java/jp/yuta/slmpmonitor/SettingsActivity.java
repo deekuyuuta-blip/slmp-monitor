@@ -21,7 +21,7 @@ public class SettingsActivity extends Activity {
 
     private ItemStore store;
     private EditText plcIp, heartbeat, staleSec, plcPort, pollMs;
-    private android.widget.RadioButton protoUdp, protoTcp;
+    private android.widget.RadioButton protoUdp, protoTcp, codeBin, codeAscii;
     private CheckBox usePw, savePw;
     private EditText pwField;
     private CheckBox autoStart, openPanel;
@@ -53,7 +53,7 @@ public class SettingsActivity extends Activity {
 
         section(f, "PLCとの通信（SLMP）");
         plcPort = field(f, "PLCのSLMPポート番号", "例: 5010", InputType.TYPE_CLASS_NUMBER,
-                "GX Works3「Ethernetポート → 基本設定 → 相手機器接続構成設定」で追加したSLMP接続機器のポート番号（交信データコードはバイナリ）。");
+                "GX Works3「Ethernetポート → 基本設定 → 相手機器接続構成設定」で追加したSLMP接続機器のポート番号。");
         plcPort.setText(String.valueOf(store.plcPort()));
         android.widget.RadioGroup pg = new android.widget.RadioGroup(this);
         pg.setOrientation(LinearLayout.HORIZONTAL);
@@ -67,6 +67,23 @@ public class SettingsActivity extends Activity {
         pg.addView(protoTcp);
         f.addView(pg);
         (store.plcUdp() ? protoUdp : protoTcp).setChecked(true);
+        TextView codeNote = new TextView(this);
+        codeNote.setText("交信データコード（GX Works3「自ノード設定」と同じにする）");
+        codeNote.setTextSize(13);
+        codeNote.setPadding(0, dp(6), 0, 0);
+        f.addView(codeNote);
+        android.widget.RadioGroup cg = new android.widget.RadioGroup(this);
+        cg.setOrientation(LinearLayout.HORIZONTAL);
+        codeBin = new android.widget.RadioButton(this);
+        codeBin.setId(android.view.View.generateViewId());
+        codeBin.setText("バイナリ");
+        codeAscii = new android.widget.RadioButton(this);
+        codeAscii.setId(android.view.View.generateViewId());
+        codeAscii.setText("ASCII");
+        cg.addView(codeBin);
+        cg.addView(codeAscii);
+        f.addView(cg);
+        (store.plcAscii() ? codeAscii : codeBin).setChecked(true);
         pollMs = field(f, "読出し周期（ms）", "例: 200", InputType.TYPE_CLASS_NUMBER,
                 "この間隔で、一覧と操作画面のデバイスをPLCから読みます（50〜5000）。応答がなければ0.3秒で送り直します。");
         pollMs.setText(String.valueOf(store.pollMs()));
@@ -222,6 +239,7 @@ public class SettingsActivity extends Activity {
         if (pwChanged) PlcLink.setSessionPassword(null);
         store.savePlcPort(pp);
         store.savePlcUdp(protoUdp.isChecked());
+        store.savePlcAscii(codeAscii.isChecked());
         store.savePollMs(pm);
         store.savePlcIp(ip);
         store.saveHeartbeat(hb);

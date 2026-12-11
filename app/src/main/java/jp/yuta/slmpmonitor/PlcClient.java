@@ -97,6 +97,8 @@ public final class PlcClient extends Link {
     public volatile boolean authFailed;
 
     private final Context app;
+    /** 交信データコードがASCII（GX Works3の自ノード設定）。falseならバイナリ */
+    private final boolean ascii;
 
     /**
      * PLCと同じサブネットのネットワーク（ふつうはWi-Fi）を探す。
@@ -110,7 +112,8 @@ public final class PlcClient extends Link {
             if (cm == null || target.length != 4) return null;
             for (android.net.Network n : cm.getAllNetworks()) {
                 android.net.LinkProperties lp = cm.getLinkProperties(n);
-                if (lp == null) continue;
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                if (lp == null || (nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN))) continue;
                 for (android.net.LinkAddress la : lp.getLinkAddresses()) {
                     byte[] a = la.getAddress().getAddress();
                     int pre = la.getPrefixLength();
@@ -130,7 +133,8 @@ public final class PlcClient extends Link {
         return null;
     }
 
-    public PlcClient(Context c, DeviceMemory mem, String ip, int port, boolean udp, int pollMs, String password) {
+    public PlcClient(Context c, DeviceMemory mem, String ip, int port, boolean udp, int pollMs, String password, boolean ascii) {
+        this.ascii = ascii;
         this.password = password == null ? "" : password;
         this.mem = mem;
         this.prefs = c.getApplicationContext().getSharedPreferences("slmp", Context.MODE_PRIVATE);
@@ -520,7 +524,7 @@ public final class PlcClient extends Link {
         IOException last = null;
         for (int attempt = 0; attempt <= RETRIES && (running || flushing); attempt++) {
             int ser = (serial = (serial + 1) & 0xFFFF);
-            byte[] frame = frame(cmd, ser);
+            byte[] frame = ascii ? asciiFrame(cmd, ser) : frame(cmd, ser);
             try {
                 byte[] resp = udp ? exchangeUdp(frame, ser) : exchangeTcp(frame, ser);
                 int hl = use4E ? 13 : 9;
@@ -594,6 +598,85 @@ public final class PlcClient extends Link {
         return b.toByteArray();
     }
 
+    // ------------------------------------------------------------ ASCIIコード交信
+    // 中身はバイナリと同じ組み立て（command()）のまま、送る直前に文字へ直し、
+    // 受けた文字はバイナリと同じ並びに戻してから、あとの処理に渡す。
+
+    private static int u16(byte[] b, int i) {
+        return (b[i] & 0xFF) | ((b[i + 1] & 0xFF) << 8);
+    }
+
+    /** バイナリで組んだ command() の中身をASCIIの要求フレームにする */
+    private byte[] asciiFrame(byte[] cmd, int ser) {
+        StringBuilder body = new StringBuilder();
+        int c = u16(cmd, 2), sub = u16(cmd, 4);
+        body.append(String.format(Locale.ROOT, "%04X%04X%04X", u16(cmd, 0), c, sub));
+        if (c == 0x1630 || c == 0x1631) {
+            int n = u16(cmd, 6);
+            body.append(String.format(Locale.ROOT, "%04X", n));
+            body.append(new String(cmd, 8, n, java.nio.charset.StandardCharsets.US_ASCII));
+        } else {
+            int no = (cmd[6] & 0xFF) | ((cmd[7] & 0xFF) << 8) | ((cmd[8] & 0xFF) << 16);
+            int code = cmd[9] & 0xFF;
+            int count = u16(cmd, 10);
+            body.append(Device.asciiSpec(code, no)).append(String.format(Locale.ROOT, "%04X", count));
+            if (c == 0x1401 && sub == 0x0000) {
+                for (int i = 0; i < count; i++) body.append(String.format(Locale.ROOT, "%04X", u16(cmd, 12 + i * 2)));
+            } else if (c == 0x1401) {
+                for (int i = 0; i < count; i++) {
+                    int b = cmd[12 + i / 2] & 0xFF;
+                    body.append(((i % 2 == 0 ? b >> 4 : b) & 0x0F) != 0 ? '1' : '0');
+                }
+            }
+        }
+        String head = use4E ? String.format(Locale.ROOT, "5400%04X0000", ser) : "5000";
+        String all = head + "00FF03FF00" + String.format(Locale.ROOT, "%04X", body.length()) + body;
+        return all.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    }
+
+    /** ASCIIの応答をバイナリの応答と同じ並びに直す（形が違えば null） */
+    private byte[] fromAscii(byte[] a, int n) {
+        try {
+            String t = new String(a, 0, n, java.nio.charset.StandardCharsets.US_ASCII);
+            int p;
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            if (use4E) {
+                if (!t.startsWith("D400")) return null;
+                int ser = Integer.parseInt(t.substring(4, 8), 16);
+                b.write(0xD4); b.write(0); b.write(ser); b.write(ser >> 8); b.write(0); b.write(0);
+                p = 12;
+            } else {
+                if (!t.startsWith("D000")) return null;
+                b.write(0xD0); b.write(0);
+                p = 4;
+            }
+            b.write(Integer.parseInt(t.substring(p, p + 2), 16));            // ネットワーク番号
+            b.write(Integer.parseInt(t.substring(p + 2, p + 4), 16));        // PC番号
+            int io = Integer.parseInt(t.substring(p + 4, p + 8), 16);
+            b.write(io); b.write(io >> 8);
+            b.write(Integer.parseInt(t.substring(p + 8, p + 10), 16));       // 局番号
+            int len = Integer.parseInt(t.substring(p + 10, p + 14), 16);
+            String rest = t.substring(p + 14, Math.min(t.length(), p + 14 + len));
+            int end = Integer.parseInt(rest.substring(0, 4), 16);
+            String data = rest.substring(4);
+            ByteArrayOutputStream d = new ByteArrayOutputStream();
+            if (end == 0) {
+                for (int i = 0; i + 4 <= data.length(); i += 4) {
+                    int w = Integer.parseInt(data.substring(i, i + 4), 16);
+                    d.write(w); d.write(w >> 8);
+                }
+            }
+            int dl = 2 + d.size();
+            b.write(dl); b.write(dl >> 8);
+            b.write(end); b.write(end >> 8);
+            byte[] dd = d.toByteArray();
+            b.write(dd, 0, dd.length);
+            return b.toByteArray();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /** 応答のヘッダを確かめる（4Eなら通し番号も一致すること） */
     private boolean matches(byte[] r, int n, int ser) {
         if (use4E) {
@@ -629,11 +712,12 @@ public final class PlcClient extends Link {
             } catch (SocketTimeoutException e) {
                 throw new IOException("応答なし（" + TIMEOUT_UDP_MS + "ms）");
             }
-            if (matches(buf, p.getLength(), ser)) {
+            byte[] r = ascii ? fromAscii(buf, p.getLength()) : java.util.Arrays.copyOf(buf, p.getLength());
+            if (r != null && matches(r, r.length, ser)) {
                 int hl = use4E ? 13 : 9;
-                int len = (buf[hl - 2] & 0xFF) | ((buf[hl - 1] & 0xFF) << 8);
-                if (hl + len > p.getLength()) continue;
-                return java.util.Arrays.copyOf(buf, hl + len);
+                int len = (r[hl - 2] & 0xFF) | ((r[hl - 1] & 0xFF) << 8);
+                if (hl + len > r.length) continue;
+                return java.util.Arrays.copyOf(r, hl + len);
             }
             // 番号違い（古い応答）は読み捨てて待ち続ける
         }
@@ -654,6 +738,19 @@ public final class PlcClient extends Link {
         tout.write(frame);
         tout.flush();
         while (true) {
+            if (ascii) {
+                int ahl = use4E ? 26 : 18;   // 長さの欄までの文字数
+                byte[] h = readFully(tin, ahl);
+                int len = Integer.parseInt(new String(h, ahl - 4, 4, java.nio.charset.StandardCharsets.US_ASCII), 16);
+                byte[] body = readFully(tin, len);
+                byte[] a = new byte[ahl + len];
+                System.arraycopy(h, 0, a, 0, ahl);
+                System.arraycopy(body, 0, a, ahl, len);
+                byte[] r = fromAscii(a, a.length);
+                if (r != null && matches(r, r.length, ser)) return r;
+                if (!use4E) throw new IOException("想定外の応答");
+                continue;
+            }
             int hl = use4E ? 13 : 9;
             byte[] h = readFully(tin, hl);
             int len = (h[hl - 2] & 0xFF) | ((h[hl - 1] & 0xFF) << 8);

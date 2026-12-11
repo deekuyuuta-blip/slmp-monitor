@@ -311,7 +311,8 @@ public final class PlcLink {
         starting = true;
         final String sig = configSig(port, plcIp);
         final Link s = new PlcClient(app, mem, plcIp, prefs.getInt("plcPort", 5010),
-                prefs.getInt("plcUdp", 1) == 1, prefs.getInt("pollMs", 200), password());
+                prefs.getInt("plcUdp", 1) == 1, prefs.getInt("pollMs", 200), password(),
+                prefs.getInt("plcAscii", 0) == 1);
         bindToWifi(true);   // ソケットを作る前に（作ったソケットがWi-Fiに固定される）
         watchWifi(true);
         final String note = bindNote;
@@ -362,7 +363,7 @@ public final class PlcLink {
     private static String configSig(int port, String plcIp) {
         String m = prefs == null ? "" : prefs.getInt("usePw", 0) + "/" + prefs.getString("pw", "").hashCode() + "/"
                 + prefs.getInt("plcPort", 5010) + "/"
-                + prefs.getInt("plcUdp", 1) + "/" + prefs.getInt("pollMs", 200);
+                + prefs.getInt("plcUdp", 1) + "/" + prefs.getInt("plcAscii", 0) + "/" + prefs.getInt("pollMs", 200);
         return port + "/" + plcIp + "/" + m;
     }
 

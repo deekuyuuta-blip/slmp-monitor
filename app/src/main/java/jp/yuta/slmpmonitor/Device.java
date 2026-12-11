@@ -48,6 +48,19 @@ public final class Device {
         return null;
     }
 
+    /** ASCIIコード交信のデバイス指定（記号2文字＋番号6桁。番号は16進デバイスなら16進） */
+    public static String asciiSpec(int code, int number) {
+        for (Object[] row : TABLE) {
+            if ((Integer) row[1] == code) {
+                String sym = (String) row[0];
+                if (sym.length() == 1) sym += "*";
+                String no = (Boolean) row[3] ? String.format(Locale.ROOT, "%06X", number) : String.format(Locale.ROOT, "%06d", number);
+                return sym + no;
+            }
+        }
+        throw new IllegalArgumentException("ASCIIで扱えないデバイスコード " + code);
+    }
+
     /** デバイスコードから表示名（ログ用） */
     public static String name(int code, int number) {
         for (Object[] row : TABLE) {
