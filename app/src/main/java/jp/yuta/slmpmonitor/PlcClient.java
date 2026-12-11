@@ -96,10 +96,45 @@ public final class PlcClient extends Link {
     /** パスワードが違った。PLCがロックアウトしないよう、それ以上は送らない */
     public volatile boolean authFailed;
 
+    private final Context app;
+
+    /**
+     * PLCと同じサブネットのネットワーク（ふつうはWi-Fi）を探す。
+     * Wi-Fiにインターネットがないと、Androidは通信をモバイルデータやVPNに流してしまい
+     * 「Network is unreachable」になるので、ソケットをこのネットワークに結び付ける。
+     */
+    private android.net.Network plcNetwork() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+            byte[] target = InetAddress.getByName(ip).getAddress();
+            if (cm == null || target.length != 4) return null;
+            for (android.net.Network n : cm.getAllNetworks()) {
+                android.net.LinkProperties lp = cm.getLinkProperties(n);
+                if (lp == null) continue;
+                for (android.net.LinkAddress la : lp.getLinkAddresses()) {
+                    byte[] a = la.getAddress().getAddress();
+                    int pre = la.getPrefixLength();
+                    if (a.length != 4 || pre <= 0 || pre > 32) continue;
+                    int ai = java.nio.ByteBuffer.wrap(a).getInt(), ti = java.nio.ByteBuffer.wrap(target).getInt();
+                    int mask = pre == 32 ? -1 : ~((1 << (32 - pre)) - 1);
+                    if ((ai & mask) == (ti & mask)) {
+                        addLog("PLCと同じネットワーク（" + la.getAddress().getHostAddress() + "/" + pre + "）経由で通信します");
+                        return n;
+                    }
+                }
+            }
+            addLog("PLC（" + ip + "）と同じネットワークが見つかりません。Wi-FiのIPを確認してください");
+        } catch (Exception e) {
+            addLog("ネットワークの確認に失敗: " + e.getMessage());
+        }
+        return null;
+    }
+
     public PlcClient(Context c, DeviceMemory mem, String ip, int port, boolean udp, int pollMs, String password) {
         this.password = password == null ? "" : password;
         this.mem = mem;
         this.prefs = c.getApplicationContext().getSharedPreferences("slmp", Context.MODE_PRIVATE);
+        this.app = c.getApplicationContext();
         this.ip = ip == null ? "" : ip.trim();
         this.port = port;
         this.udp = udp;
@@ -571,6 +606,8 @@ public final class PlcClient extends Link {
     private byte[] exchangeUdp(byte[] frame, int ser) throws IOException {
         if (ds == null) {
             ds = new DatagramSocket();
+            android.net.Network n = plcNetwork();
+            if (n != null) n.bindSocket(ds);
             ds.connect(new InetSocketAddress(InetAddress.getByName(ip), port));
         }
         // 前の要求への遅れた応答が残っていたら捨てる（3Eは番号がないので取り違えないように）
@@ -605,6 +642,8 @@ public final class PlcClient extends Link {
     private byte[] exchangeTcp(byte[] frame, int ser) throws IOException {
         if (ts == null) {
             Socket s = new Socket();
+            android.net.Network n = plcNetwork();
+            if (n != null) n.bindSocket(s);
             s.connect(new InetSocketAddress(InetAddress.getByName(ip), port), 2000);
             s.setTcpNoDelay(true);
             s.setSoTimeout(TIMEOUT_TCP_MS);
