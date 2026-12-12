@@ -17,7 +17,7 @@ from slmpcore import (Device, MonitorItem, DeviceMemory, PlcClient, FORMATS, FOR
 import panel as pn
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.9"
+VERSION = "1.10"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -734,9 +734,12 @@ class PanelCanvas(tk.Canvas):
             if t == "BUTTON":
                 self.chip(p, x1, y1, x2, y2)
         elif t in ("NUMBER", "INPUT"):
-            self.create_rectangle(x1, y1, x2, y2, fill="#0C0F12", width=0)
+            inp = t == "INPUT"
+            down = inp and p is self.pressed and self.pressed_inside
+            self.create_rectangle(x1, y1, x2, y2, fill="#2B3440" if down else "#0C0F12",
+                                  outline="#64B5F6" if inp else "", width=max(1, 2 * self.scale) if inp else 0)
             v = p.display_value(mem) + ((" " + p.unit) if p.unit else "")
-            self.fit_text(v, (x1, y1, x2, y2), "#78909C" if stale else "#69F0AE", True, 0.8, anchor="e")
+            self.fit_text(v, (x1, y1, x2, y2), "#78909C" if stale else ("#FFFFFF" if inp else "#69F0AE"), True, 0.8, anchor="e")
             self.chip(p, x1, y1, x2, y2)
         else:
             self.fit_text(p.label, (x1, y1, x2, y2), argb(p.textColor), True, 0.7)

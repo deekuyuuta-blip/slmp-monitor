@@ -317,11 +317,18 @@ public class PanelView extends View {
             }
             case NUMBER:
             case INPUT: {
-                fill.setColor(0xFF0C0F12);
+                boolean input = p.type == Panel.Type.INPUT;
+                boolean down = input && p == pressed && pressedInside;
+                fill.setColor(down ? 0xFF2B3440 : 0xFF0C0F12);
                 c.drawRect(r, fill);
+                if (input) {   // 書き換えできる数値は青い枠
+                    stroke.setColor(0xFF64B5F6);
+                    stroke.setStrokeWidth(Math.max(1.5f, 2 * scale));
+                    c.drawRect(r, stroke);
+                }
                 String v = p.displayValue(mem) + (p.unit.isEmpty() ? "" : " " + p.unit);
                 RectF va = new RectF(r.left + 2, r.top, r.right - 2, r.bottom);
-                drawFitTextAligned(c, v, va, stale ? 0xFF78909C : 0xFF69F0AE, true, 0.8f, Paint.Align.RIGHT);
+                drawFitTextAligned(c, v, va, stale ? 0xFF78909C : (input ? 0xFFFFFFFF : 0xFF69F0AE), true, 0.8f, Paint.Align.RIGHT);
                 drawChip(c, p, r);
                 break;
             }
