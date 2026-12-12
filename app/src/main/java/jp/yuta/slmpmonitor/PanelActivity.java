@@ -1077,7 +1077,8 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
 
     private void showMenu() {
         final int[] ids = {M_EDIT, M_SCREENS, M_ORIENT, M_DEV, M_EXPORT, M_IMPORT, M_LIST};
-        String[] names = {editMode ? "編集を終了" : "画面を編集", "画面の管理", panel.landscape ? "縦向きにする" : "横向きにする",
+        String[] names = {editMode ? "編集を終了" : "画面を編集", "画面の管理", panel.isCustom() ? (panel.fill ? "比率を保って表示" : "画面いっぱいに表示")
+                : panel.landscape ? "縦向きにする" : "横向きにする",
                 prefs.getBoolean("showDevice", true) ? "デバイス番号を隠す" : "デバイス番号を表示",
                 "書き出し（バックアップ）", "読み込み", "一覧画面に戻る"};
         new AlertDialog.Builder(this).setTitle("メニュー")
@@ -1093,6 +1094,12 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
                 manageScreens();
                 break;
             case M_ORIENT:
+                if (panel.isCustom()) {
+                    panel.fill = !panel.fill;
+                    view.setPanel(panel, screenIndex);
+                    savePanel();
+                    break;
+                }
                 new AlertDialog.Builder(this).setTitle(panel.landscape ? "縦向きにする" : "横向きにする")
                         .setMessage("すべての画面の部品の位置と大きさを、比率で移し替えます。")
                         .setPositiveButton("変更", (d, w) -> {

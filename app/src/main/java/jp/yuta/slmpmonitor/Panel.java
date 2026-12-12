@@ -17,8 +17,15 @@ public final class Panel {
     public boolean landscape;
     public final List<Screen> screens = new ArrayList<>();
 
-    public int width() { return landscape ? PORTRAIT_H : PORTRAIT_W; }
-    public int height() { return landscape ? PORTRAIT_W : PORTRAIT_H; }
+    /** 大きさを決めた画面（GOTから作った画面など、例 640×480）。0ならスマホの標準 360×640 */
+    public int customW, customH;
+    /** 画面いっぱいに伸ばして表示する（縦横の比率は変わる） */
+    public boolean fill;
+
+    public boolean isCustom() { return customW > 0 && customH > 0; }
+
+    public int width() { return isCustom() ? customW : landscape ? PORTRAIT_H : PORTRAIT_W; }
+    public int height() { return isCustom() ? customH : landscape ? PORTRAIT_W : PORTRAIT_H; }
 
     // ------------------------------------------------------------ 色
 
@@ -398,7 +405,7 @@ public final class Panel {
     // ------------------------------------------------------------ 縦横切替（位置を比率で移す）
 
     public void setLandscape(boolean l) {
-        if (l == landscape) return;
+        if (l == landscape || isCustom()) return;
         float sx = (float) (l ? PORTRAIT_H : PORTRAIT_W) / width();
         float sy = (float) (l ? PORTRAIT_W : PORTRAIT_H) / height();
         landscape = l;
@@ -431,6 +438,11 @@ public final class Panel {
             JSONObject o = new JSONObject();
             o.put("version", 1);
             o.put("landscape", landscape);
+            if (isCustom()) {
+                o.put("width", customW);
+                o.put("height", customH);
+            }
+            if (fill) o.put("fill", true);
             JSONArray sa = new JSONArray();
             for (Screen s : screens) {
                 JSONObject so = new JSONObject();
@@ -478,13 +490,15 @@ public final class Panel {
     /** 不正な部分は読み飛ばす。全体が読めなければ例外 */
     public static Panel fromJson(String json) throws JSONException {
         JSONObject o = new JSONObject(json);
-        if (o.has("width") || o.has("height")) {
-            // PC版の大きい画面（例 1280×720）はスマホに収まらないので読み込まない
-            throw new JSONException("PC用（" + o.optInt("width") + "×" + o.optInt("height")
-                    + "）の操作画面です。スマホ用のファイルを選んでください");
-        }
         Panel panel = new Panel();
         panel.landscape = o.optBoolean("landscape", false);
+        int w = o.optInt("width", 0), h = o.optInt("height", 0);
+        if (w >= 200 && w <= 4000 && h >= 200 && h <= 4000) {
+            panel.customW = w;
+            panel.customH = h;
+            panel.landscape = w > h;
+        }
+        panel.fill = o.optBoolean("fill", false);
         JSONArray sa = o.getJSONArray("screens");
         for (int i = 0; i < sa.length(); i++) {
             JSONObject so = sa.getJSONObject(i);

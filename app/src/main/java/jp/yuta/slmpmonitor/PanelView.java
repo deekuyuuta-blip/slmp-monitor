@@ -48,7 +48,8 @@ public class PanelView extends View {
     private Host host;
     private final DeviceMemory mem = PlcLink.mem;
 
-    private float scale = 1, ox, oy;
+    /** scale は線の太さ・文字などに使う（縦横の小さい方）。位置は scaleX / scaleY */
+    private float scale = 1, scaleX = 1, scaleY = 1, ox, oy;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -164,21 +165,29 @@ public class PanelView extends View {
 
     private void recalc() {
         if (panel == null || getWidth() == 0) return;
-        scale = Math.min((float) getWidth() / panel.width(), (float) getHeight() / panel.height());
-        ox = (getWidth() - panel.width() * scale) / 2f;
-        oy = (getHeight() - panel.height() * scale) / 2f;
+        float fx = (float) getWidth() / panel.width(), fy = (float) getHeight() / panel.height();
+        scale = Math.min(fx, fy);
+        if (panel.fill) {
+            // 画面いっぱいに伸ばす（縦横の比率は変わる）
+            scaleX = fx;
+            scaleY = fy;
+        } else {
+            scaleX = scaleY = scale;
+        }
+        ox = (getWidth() - panel.width() * scaleX) / 2f;
+        oy = (getHeight() - panel.height() * scaleY) / 2f;
     }
 
     private float vx(float sx) {
-        return (sx - ox) / scale;
+        return (sx - ox) / scaleX;
     }
 
     private float vy(float sy) {
-        return (sy - oy) / scale;
+        return (sy - oy) / scaleY;
     }
 
     private void toScreen(Panel.Part p, RectF out) {
-        out.set(ox + p.x * scale, oy + p.y * scale, ox + (p.x + p.w) * scale, oy + (p.y + p.h) * scale);
+        out.set(ox + p.x * scaleX, oy + p.y * scaleY, ox + (p.x + p.w) * scaleX, oy + (p.y + p.h) * scaleY);
     }
 
     private float dp(float v) {
@@ -194,7 +203,7 @@ public class PanelView extends View {
         if (s == null) return;
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(BG_PANEL);
-        c.drawRect(ox, oy, ox + panel.width() * scale, oy + panel.height() * scale, fill);
+        c.drawRect(ox, oy, ox + panel.width() * scaleX, oy + panel.height() * scaleY, fill);
 
         if (editMode) drawGrid(c);
         for (Panel.Part p : s.parts) drawPart(c, p);
@@ -206,10 +215,10 @@ public class PanelView extends View {
 
     private void drawGrid(Canvas c) {
         fill.setColor(0x33FFFFFF);
-        float step = Panel.GRID * 2 * scale;
+        float stepX = Panel.GRID * 2 * scaleX, stepY = Panel.GRID * 2 * scaleY;
         float rad = Math.max(1f, scale);
-        for (float x = ox; x <= ox + panel.width() * scale + 0.5f; x += step) {
-            for (float y = oy; y <= oy + panel.height() * scale + 0.5f; y += step) {
+        for (float x = ox; x <= ox + panel.width() * scaleX + 0.5f; x += stepX) {
+            for (float y = oy; y <= oy + panel.height() * scaleY + 0.5f; y += stepY) {
                 c.drawCircle(x, y, rad, fill);
             }
         }
@@ -623,7 +632,7 @@ public class PanelView extends View {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 if (!moved && Math.hypot(dx, dy) < dp(6)) return true;
                 moved = true;
-                float vdx = dx / scale, vdy = dy / scale;
+                float vdx = dx / scaleX, vdy = dy / scaleY;
                 if (resizing) {
                     selected.w = Math.max(Panel.GRID * 2, Panel.snap(origW + vdx));
                     selected.h = Math.max(Panel.GRID * 2, Panel.snap(origH + vdy));

@@ -302,6 +302,7 @@ class Panel:
         # PC用の大きいキャンバス（例 1280×720）。0ならスマホと同じ大きさ
         self.custom_w = 0
         self.custom_h = 0
+        self.fill = False   # スマホ版：画面いっぱいに伸ばして表示（PC版は比率を保つ）
 
     def is_custom(self):
         return self.custom_w > 0 and self.custom_h > 0
@@ -346,7 +347,9 @@ class Panel:
     def to_json(self):
         o = {"version": 1, "landscape": self.landscape}
         if self.is_custom():
-            o["width"], o["height"] = self.custom_w, self.custom_h   # PC用（スマホ版は未対応）
+            o["width"], o["height"] = self.custom_w, self.custom_h
+        if self.fill:
+            o["fill"] = True
         o["screens"] = [{"name": s.name, "parts": [p.to_dict() for p in s.parts]} for s in self.screens]
         return json.dumps(o, ensure_ascii=False, indent=1)
 
@@ -361,6 +364,7 @@ class Panel:
                 panel.custom_w, panel.custom_h = w, h
         except (TypeError, ValueError):
             pass
+        panel.fill = bool(o.get("fill", False))
         for i, so in enumerate(o["screens"]):
             s = Screen(str(so.get("name", "画面%d" % (i + 1))))
             for po in so.get("parts") or []:
