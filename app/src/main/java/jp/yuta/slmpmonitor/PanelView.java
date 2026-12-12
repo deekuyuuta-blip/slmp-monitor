@@ -651,6 +651,7 @@ public class PanelView extends View {
                                 break;
                             default:
                         }
+                        p.runMore(mem, true);
                         host.operated();
                     } catch (RuntimeException ex) {
                         host.message("設定エラー: " + ex.getMessage());
@@ -678,6 +679,7 @@ public class PanelView extends View {
         }
         try {
             p.writeBitTemp(mem, true);
+            p.runMore(mem, true);
             momentaryOn = p;
             momentaryOnAt = System.currentTimeMillis();
             host.operated();
@@ -695,6 +697,7 @@ public class PanelView extends View {
             pendingRelease = null;
             try {
                 p.writeBitTemp(mem, false);
+                p.runMore(mem, false);
             } catch (RuntimeException ignored) {
             }
             if (momentaryOn == p) momentaryOn = null;
@@ -713,6 +716,7 @@ public class PanelView extends View {
         if (momentaryOn != null) {
             try {
                 momentaryOn.writeBitTemp(mem, false);
+                momentaryOn.runMore(mem, false);
             } catch (RuntimeException ignored) {
             }
             momentaryOn = null;

@@ -127,6 +127,11 @@ public final class Panel {
         public String label = "";
         public String device = "";
         public String lampDevice = "";
+        /**
+         * いっしょに行う動作（GOTの「動作リスト」の2つ目以降）。{動作, デバイス} の並び。
+         * 例：上昇ボタン＝ M749 セット ＋ M750 リセット
+         */
+        public final List<String[]> more = new ArrayList<>();
         public Action action = Action.MOMENTARY;
         public String setValue = "1";
         public int minOnMs = 500;
@@ -152,6 +157,7 @@ public final class Panel {
             p.label = label;
             p.device = device;
             p.lampDevice = lampDevice;
+            for (String[] m : more) p.more.add(m.clone());
             p.action = action;
             p.setValue = setValue;
             p.minOnMs = minOnMs;
@@ -201,6 +207,20 @@ public final class Panel {
         public void writeBit(DeviceMemory m, boolean on) {
             Device d = Device.parse(device);
             m.localWriteBits(d.code, d.number, new boolean[]{on});
+        }
+
+        /** いっしょに行う動作：押したとき（press=true）／離したとき（モーメンタリのOFFだけ） */
+        public void runMore(DeviceMemory m, boolean press) {
+            for (String[] a : more) {
+                Device d = Device.parse(a[1]);
+                Action act = Action.valueOf(a[0]);
+                if (act == Action.MOMENTARY) {
+                    m.tempWriteBits(d.code, d.number, new boolean[]{press});
+                } else if (press) {
+                    boolean v = act == Action.SET || (act == Action.ALTERNATE && !m.readBits(d.code, d.number, 1)[0]);
+                    m.localWriteBits(d.code, d.number, new boolean[]{v});
+                }
+            }
         }
 
         /** モーメンタリ用（保存しない：再起動でONのまま戻るのを防ぐ） */
@@ -337,6 +357,12 @@ public final class Panel {
                         }
                         if (d.writeBlockedReason() != null) return d.writeBlockedReason();
                         if (!lampDevice.isEmpty()) Device.parse(lampDevice);
+                        for (String[] m : more) {
+                            Action ma = Action.valueOf(m[0]);
+                            Device md = Device.parse(m[1]);
+                            if (!ma.bitAction() || !md.bit) return "いっしょに行う動作はビットデバイスだけです: " + m[1];
+                            if (md.writeBlockedReason() != null) return md.writeBlockedReason();
+                        }
                         break;
                     }
                     case NUMBER:
@@ -513,6 +539,16 @@ public final class Panel {
         o.put("label", p.label);
         o.put("device", p.device);
         o.put("lampDevice", p.lampDevice);
+        if (!p.more.isEmpty()) {
+            JSONArray ma = new JSONArray();
+            for (String[] m : p.more) {
+                JSONObject mo = new JSONObject();
+                mo.put("action", m[0]);
+                mo.put("device", m[1]);
+                ma.put(mo);
+            }
+            o.put("more", ma);
+        }
         o.put("action", p.action.name());
         o.put("setValue", p.setValue);
         o.put("minOnMs", p.minOnMs);
@@ -576,6 +612,15 @@ public final class Panel {
         p.label = o.optString("label", "");
         p.device = o.optString("device", "").toUpperCase(Locale.ROOT);
         p.lampDevice = o.optString("lampDevice", "").toUpperCase(Locale.ROOT);
+        JSONArray ma = o.optJSONArray("more");
+        if (ma != null) {
+            for (int i = 0; i < ma.length() && i < 8; i++) {
+                JSONObject mo = ma.getJSONObject(i);
+                String act = mo.optString("action", "");
+                Action.valueOf(act);   // 知らない動作ならここで読込エラー
+                p.more.add(new String[]{act, mo.optString("device", "").toUpperCase(Locale.ROOT)});
+            }
+        }
         p.action = Action.valueOf(o.optString("action", "MOMENTARY"));
         p.setValue = o.optString("setValue", "1");
         p.minOnMs = Math.max(0, Math.min(5000, o.optInt("minOnMs", 500)));

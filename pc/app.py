@@ -17,7 +17,7 @@ from slmpcore import (Device, MonitorItem, DeviceMemory, PlcClient, FORMATS, FOR
 import panel as pn
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.10"
+VERSION = "1.11"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -911,6 +911,7 @@ class PanelCanvas(tk.Canvas):
             self.pending_release[1]()
         try:
             p.write_bit(self.win.app.link.mem, True, True)
+            p.run_more(self.win.app.link.mem, True)
             self.momentary_on = p
             self.momentary_at = time.time()
             self.win.operated()
@@ -927,6 +928,7 @@ class PanelCanvas(tk.Canvas):
             self.pending_release = None
             try:
                 p.write_bit(self.win.app.link.mem, False, True)
+                p.run_more(self.win.app.link.mem, False)
             except ValueError:
                 pass
             if self.momentary_on is p:
@@ -946,6 +948,7 @@ class PanelCanvas(tk.Canvas):
         if self.momentary_on is not None:
             try:
                 self.momentary_on.write_bit(self.win.app.link.mem, False, True)
+                self.momentary_on.run_more(self.win.app.link.mem, False)
             except ValueError:
                 pass
             self.momentary_on = None
@@ -1201,6 +1204,7 @@ class PanelWindow(tk.Toplevel):
                     p.write_bit(mem, False)
                 elif p.action == "WORD_SET":
                     p.write_number(mem, p.setValue)
+                p.run_more(mem, True)
                 self.operated()
             except ValueError as ex:
                 self.message("設定エラー: %s" % ex)

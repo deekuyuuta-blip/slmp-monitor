@@ -54,6 +54,7 @@ class Part:
         self.label = ""
         self.device = ""
         self.lampDevice = ""
+        self.more = []   # いっしょに行う動作 [(動作, デバイス)]。例：M749 セット＋M750 リセット
         self.action = "MOMENTARY"
         self.setValue = "1"
         self.minOnMs = 500
@@ -73,6 +74,7 @@ class Part:
     def copy(self):
         p = Part(self.type)
         p.__dict__.update(self.__dict__)
+        p.more = list(self.more)
         return p
 
     def contains(self, px, py):
@@ -101,6 +103,16 @@ class Part:
     def write_bit(self, mem, on, momentary=False):
         d = Device.parse(self.device)
         mem.local_write_bits(d.code, d.number, [on], momentary)
+
+    def run_more(self, mem, press):
+        """いっしょに行う動作：押したとき（press=True）／離したとき（モーメンタリのOFFだけ）"""
+        for act, dev in self.more:
+            d = Device.parse(dev)
+            if act == "MOMENTARY":
+                mem.local_write_bits(d.code, d.number, [press], True)
+            elif press:
+                v = act == "SET" or (act == "ALTERNATE" and not mem.read_bits(d.code, d.number, 1)[0])
+                mem.local_write_bits(d.code, d.number, [v], False)
 
     def read_bit(self, mem):
         d = Device.parse(self.device)
@@ -213,6 +225,12 @@ class Part:
                     return d.write_blocked_reason()
                 if self.lampDevice:
                     Device.parse(self.lampDevice)
+                for act, dev in self.more:
+                    md = Device.parse(dev)
+                    if act not in ("MOMENTARY", "ALTERNATE", "SET", "RESET") or not md.bit:
+                        return "いっしょに行う動作はビットデバイスだけです: " + dev
+                    if md.write_blocked_reason():
+                        return md.write_blocked_reason()
             elif t in ("NUMBER", "INPUT"):
                 if not self.device:
                     return "デバイスを入力してください"
@@ -258,7 +276,8 @@ class Part:
                 "onColor": "#%08X" % self.onColor, "offColor": "#%08X" % self.offColor,
                 "textColor": "#%08X" % self.textColor, "format": self.format,
                 "decimals": self.decimals, "unit": self.unit, "min": self.min, "max": self.max,
-                "confirm": self.confirm, "target": self.target}
+                "confirm": self.confirm, "target": self.target,
+                **({"more": [{"action": a, "device": d} for a, d in self.more]} if self.more else {})}
 
     @staticmethod
     def from_dict(o):
@@ -269,6 +288,10 @@ class Part:
         p.label = str(o.get("label", ""))
         p.device = str(o.get("device", "")).upper()
         p.lampDevice = str(o.get("lampDevice", "")).upper()
+        for m in (o.get("more") or [])[:8]:
+            if m.get("action") not in ACTIONS:
+                raise ValueError("unknown action")
+            p.more.append((m["action"], str(m.get("device", "")).upper()))
         a = o.get("action", "MOMENTARY")
         p.action = a if a in ACTIONS else "MOMENTARY"
         p.setValue = str(o.get("setValue", "1"))
