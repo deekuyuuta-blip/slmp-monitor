@@ -17,7 +17,7 @@ from slmpcore import (Device, MonitorItem, DeviceMemory, PlcClient, FORMATS, FOR
 import panel as pn
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.7"
+VERSION = "1.8"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -646,12 +646,21 @@ class PanelCanvas(tk.Canvas):
                 hs = S(self.HANDLE)
                 self.create_rectangle(x2 - hs, y2 - hs, x2, y2, fill=self.SEL, width=0)
 
+    def small_part(self, x1, y1, x2, y2):
+        return (y2 - y1) < 40 * self.scale or (x2 - x1) < 50 * self.scale
+
+    def with_dev(self, p, txt, x1, y1, x2, y2):
+        """小さい部品は左上に番号を置けないので、番号を文字の1行目に入れる"""
+        if self.edit or not p.device or not self.win.app.store["showDev"] or not self.small_part(x1, y1, x2, y2):
+            return txt
+        return p.device if not txt else p.device + "\n" + txt
+
     def dev_tag(self, p, x1, y1, x2, y2, col, right=False):
         """運転中、部品の左上（right=Trueなら右上）にデバイス番号を小さく出す。文字に使える高さを返す"""
         if self.edit or not p.device or p.type not in ("LAMP", "BUTTON", "NUMBER", "INPUT") or not self.win.app.store["showDev"]:
             return 0
-        if (y2 - y1) < 40 * self.scale or (x2 - x1) < 50 * self.scale:
-            return 0   # 小さい部品は番号で名前が隠れるので出さない
+        if self.small_part(x1, y1, x2, y2):
+            return 0   # 小さい部品は with_dev() で文字に入れる
         size = max(S(9), min(11 * self.scale, (y2 - y1) * 0.22))
         f = self.font(size, False, True)
         tc = "#263238" if contrast(col) == "#000000" else "#CFD8DC"
@@ -684,7 +693,7 @@ class PanelCanvas(tk.Canvas):
                 self.round_rect(x1, y1, x2, y2, lr, fill=argb(col), outline=argb(mix(p.onColor, col, 0.45)), width=lw)
                 tcol = "#90A4AE" if col == 0xFF15191D else contrast(col)
             txt = (p.onText or p.label) if on else (p.offText or p.label)
-            self.fit_text(txt, (x1, y1 + self.dev_tag(p, x1, y1, x2, y2, col), x2, y2), tcol, True, 0.42)
+            self.fit_text(self.with_dev(p, txt, x1, y1, x2, y2), (x1, y1 + self.dev_tag(p, x1, y1, x2, y2, col), x2, y2), tcol, True, 0.42)
             if stale:
                 self.round_rect(x1, y1, x2, y2, lr, fill="#202428", outline="", stipple="gray50")
         elif t in ("BUTTON", "SWITCH"):
@@ -705,6 +714,8 @@ class PanelCanvas(tk.Canvas):
             else:
                 txt = "▶ " + txt
             top = self.dev_tag(p, x1, y1 + off, x2, y2 + off, col)
+            if t == "BUTTON":
+                txt = self.with_dev(p, txt, x1, y1, x2, y2)
             self.fit_text(txt, (x1, y1 + off + top, x2, y2 + off), contrast(col), True, 0.38)
         elif t in ("NUMBER", "INPUT"):
             inp = t == "INPUT"

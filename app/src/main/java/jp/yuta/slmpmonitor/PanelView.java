@@ -110,6 +110,16 @@ public class PanelView extends View {
         invalidate();
     }
 
+    private boolean smallPart(RectF box) {
+        return box.height() < 40 * scale || box.width() < 50 * scale;
+    }
+
+    /** 小さい部品は左上に番号を置く場所がないので、番号を文字の1行目に入れる */
+    private String withDevice(Panel.Part p, String t, RectF box) {
+        if (editMode || !showDevice || p.device.isEmpty() || !smallPart(box)) return t;
+        return t == null || t.isEmpty() ? p.device : p.device + "\n" + t;
+    }
+
     /** 運転中、ランプ・ボタンの左上にデバイス番号を小さく出す。文字に使える上端を返す */
     private float drawDeviceTag(Canvas c, Panel.Part p, RectF box, int bg) {
         return drawDeviceTag(c, p, box, bg, false);
@@ -118,7 +128,7 @@ public class PanelView extends View {
     private float drawDeviceTag(Canvas c, Panel.Part p, RectF box, int bg, boolean right) {
         if (editMode || !showDevice || p.device.isEmpty()) return box.top;
         // 小さい部品（GOTの小さいランプなど）は番号で名前が隠れるので出さない
-        if (box.height() < 40 * scale || box.width() < 50 * scale) return box.top;
+        if (smallPart(box)) return box.top;   // 小さい部品は withDevice() で文字に入れる
         float size = Math.max(dp(9), Math.min(11 * scale, box.height() * 0.22f));
         text.setTypeface(Typeface.MONOSPACE);
         text.setTextSize(size);
@@ -261,7 +271,7 @@ public class PanelView extends View {
                 String t = on ? (p.onText.isEmpty() ? p.label : p.onText) : (p.offText.isEmpty() ? p.label : p.offText);
                 RectF lb = new RectF(r);
                 lb.top = drawDeviceTag(c, p, r, col);
-                drawFitText(c, t, lb, tcol, true, 0.42f);
+                drawFitText(c, withDevice(p, t, r), lb, tcol, true, 0.42f);
                 if (stale) dim(c, lr);
                 break;
             }
@@ -294,6 +304,7 @@ public class PanelView extends View {
                 }
                 RectF lb = new RectF(b);
                 if (p.type == Panel.Type.BUTTON) lb.top = drawDeviceTag(c, p, b, down ? darker(base) : base);
+                if (p.type == Panel.Type.BUTTON) t = withDevice(p, t, b);
                 drawFitText(c, t, lb, contrast(down ? darker(base) : base), true, 0.38f);
                 break;
             }
