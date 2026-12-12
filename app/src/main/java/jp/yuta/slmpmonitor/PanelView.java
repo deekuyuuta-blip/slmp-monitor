@@ -116,6 +116,8 @@ public class PanelView extends View {
 
     private float drawDeviceTag(Canvas c, Panel.Part p, RectF box, int bg, boolean right) {
         if (editMode || !showDevice || p.device.isEmpty()) return box.top;
+        // 小さい部品（GOTの小さいランプなど）は番号で名前が隠れるので出さない
+        if (box.height() < 40 * scale || box.width() < 50 * scale) return box.top;
         float size = Math.max(dp(9), Math.min(11 * scale, box.height() * 0.22f));
         text.setTypeface(Typeface.MONOSPACE);
         text.setTextSize(size);

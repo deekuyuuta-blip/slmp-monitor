@@ -17,7 +17,7 @@ from slmpcore import (Device, MonitorItem, DeviceMemory, PlcClient, FORMATS, FOR
 import panel as pn
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.6"
+VERSION = "1.7"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -650,6 +650,8 @@ class PanelCanvas(tk.Canvas):
         """運転中、部品の左上（right=Trueなら右上）にデバイス番号を小さく出す。文字に使える高さを返す"""
         if self.edit or not p.device or p.type not in ("LAMP", "BUTTON", "NUMBER", "INPUT") or not self.win.app.store["showDev"]:
             return 0
+        if (y2 - y1) < 40 * self.scale or (x2 - x1) < 50 * self.scale:
+            return 0   # 小さい部品は番号で名前が隠れるので出さない
         size = max(S(9), min(11 * self.scale, (y2 - y1) * 0.22))
         f = self.font(size, False, True)
         tc = "#263238" if contrast(col) == "#000000" else "#CFD8DC"
