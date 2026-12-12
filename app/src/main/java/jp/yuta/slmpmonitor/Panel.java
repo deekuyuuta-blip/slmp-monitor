@@ -11,6 +11,47 @@ import java.util.Locale;
 /** 操作画面（GOT風）のデータ：複数の画面と、その上の部品。 */
 public final class Panel {
 
+    // ------------------------------------------------------------ 保存場所
+    // 背景画像を入れると数MBになるので、設定(SharedPreferences)ではなくファイルに置く
+
+    private static java.io.File file(android.content.Context c) {
+        return new java.io.File(c.getFilesDir(), "panel.json");
+    }
+
+    /** 保存してある操作画面のJSON（なければ null） */
+    public static String loadJson(android.content.Context c) {
+        java.io.File f = file(c);
+        if (f.exists()) {
+            try {
+                byte[] b = new byte[(int) f.length()];
+                try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                    int off = 0;
+                    while (off < b.length) {
+                        int r = in.read(b, off, b.length - off);
+                        if (r < 0) break;
+                        off += r;
+                    }
+                }
+                return new String(b, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (java.io.IOException ignored) {
+            }
+        }
+        return c.getSharedPreferences("slmp", android.content.Context.MODE_PRIVATE).getString("panel", null);
+    }
+
+    public static void saveJson(android.content.Context c, String json) {
+        java.io.File f = file(c), tmp = new java.io.File(c.getFilesDir(), "panel.json.tmp");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+            out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.getFD().sync();
+        } catch (java.io.IOException e) {
+            return;
+        }
+        if (tmp.renameTo(f)) {
+            c.getSharedPreferences("slmp", android.content.Context.MODE_PRIVATE).edit().remove("panel").apply();
+        }
+    }
+
     public static final int PORTRAIT_W = 360, PORTRAIT_H = 640;
     public static final int GRID = 10;
 
@@ -44,6 +85,8 @@ public final class Panel {
     public static final class Screen {
         public String name;
         public final List<Part> parts = new ArrayList<>();
+        /** 背景の画像（JPEG/PNG を base64）。GOTの画面を写したものなど。空なら背景なし */
+        public String background = "";
 
         public Screen(String name) {
             this.name = name;
@@ -447,6 +490,7 @@ public final class Panel {
             for (Screen s : screens) {
                 JSONObject so = new JSONObject();
                 so.put("name", s.name);
+                if (!s.background.isEmpty()) so.put("background", s.background);
                 JSONArray pa = new JSONArray();
                 for (Part p : s.parts) pa.put(partJson(p));
                 so.put("parts", pa);
@@ -503,6 +547,7 @@ public final class Panel {
         for (int i = 0; i < sa.length(); i++) {
             JSONObject so = sa.getJSONObject(i);
             Screen s = new Screen(so.optString("name", "画面" + (i + 1)));
+            s.background = so.optString("background", "");
             JSONArray pa = so.optJSONArray("parts");
             if (pa != null) {
                 for (int j = 0; j < pa.length(); j++) {

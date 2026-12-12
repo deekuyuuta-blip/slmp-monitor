@@ -293,6 +293,7 @@ class Screen:
     def __init__(self, name):
         self.name = name
         self.parts = []
+        self.background = ""   # 背景画像（JPEG/PNG の base64）。GOTの画面を写したものなど
 
 
 class Panel:
@@ -350,7 +351,13 @@ class Panel:
             o["width"], o["height"] = self.custom_w, self.custom_h
         if self.fill:
             o["fill"] = True
-        o["screens"] = [{"name": s.name, "parts": [p.to_dict() for p in s.parts]} for s in self.screens]
+        o["screens"] = []
+        for s in self.screens:
+            so = {"name": s.name}
+            if s.background:
+                so["background"] = s.background
+            so["parts"] = [p.to_dict() for p in s.parts]
+            o["screens"].append(so)
         return json.dumps(o, ensure_ascii=False, indent=1)
 
     @staticmethod
@@ -367,6 +374,7 @@ class Panel:
         panel.fill = bool(o.get("fill", False))
         for i, so in enumerate(o["screens"]):
             s = Screen(str(so.get("name", "画面%d" % (i + 1))))
+            s.background = str(so.get("background", "") or "")
             for po in so.get("parts") or []:
                 try:
                     p = Part.from_dict(po)

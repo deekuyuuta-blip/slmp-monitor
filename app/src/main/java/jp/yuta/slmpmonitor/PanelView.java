@@ -1,6 +1,8 @@
 package jp.yuta.slmpmonitor;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -214,6 +216,11 @@ public class PanelView extends View {
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(BG_PANEL);
         c.drawRect(ox, oy, ox + panel.width() * scaleX, oy + panel.height() * scaleY, fill);
+        Bitmap bg = background(s);
+        overlay = bg != null;
+        if (bg != null) {
+            c.drawBitmap(bg, null, new RectF(ox, oy, ox + panel.width() * scaleX, oy + panel.height() * scaleY), bmpPaint);
+        }
 
         if (editMode) drawGrid(c);
         for (Panel.Part p : s.parts) drawPart(c, p);
@@ -234,8 +241,102 @@ public class PanelView extends View {
         }
     }
 
+    // ------------------------------------------------------------ 背景画像（GOTの画面など）
+
+    private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final java.util.Map<Panel.Screen, Bitmap> bgCache = new java.util.WeakHashMap<>();
+    private final java.util.Map<Panel.Screen, String> bgSrc = new java.util.WeakHashMap<>();
+    /** 背景画像のある画面：部品は画像の上に重ねて、状態だけを描く */
+    private boolean overlay;
+
+    private Bitmap background(Panel.Screen s) {
+        if (s.background == null || s.background.isEmpty()) return null;
+        if (s.background.equals(bgSrc.get(s))) return bgCache.get(s);
+        Bitmap b = null;
+        try {
+            byte[] raw = android.util.Base64.decode(s.background, android.util.Base64.DEFAULT);
+            b = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+        } catch (IllegalArgumentException ignored) {
+        }
+        bgCache.put(s, b);
+        bgSrc.put(s, s.background);
+        return b;
+    }
+
+    /** 背景画像の上：デバイス番号を黒い札で左上に出す */
+    private void drawChip(Canvas c, Panel.Part p, RectF box) {
+        if (editMode || !showDevice || p.device.isEmpty()) return;
+        float size = Math.max(dp(8), Math.min(10 * scale, box.height() * 0.45f));
+        text.setTypeface(Typeface.MONOSPACE);
+        text.setTextSize(size);
+        text.setTextAlign(Paint.Align.LEFT);
+        Paint.FontMetrics fm = text.getFontMetrics();
+        float tw = text.measureText(p.device), th = fm.descent - fm.ascent;
+        fill.setColor(0xCC000000);
+        c.drawRect(box.left, box.top, Math.min(box.right, box.left + tw + size * 0.4f), box.top + th, fill);
+        text.setColor(0xFFFFFFFF);
+        c.drawText(p.device, box.left + size * 0.2f, box.top - fm.ascent, text);
+    }
+
+    private void drawOverlayPart(Canvas c, Panel.Part p) {
+        float rad = Math.min(r.width(), r.height()) * 0.12f;
+        boolean stale = !fresh && !editMode;
+        switch (p.type) {
+            case LAMP: {
+                boolean on = p.isOn(mem);
+                if (on) {
+                    fill.setColor((p.onColor & 0x00FFFFFF) | 0xD0000000);
+                    c.drawRoundRect(r, rad * 0.5f, rad * 0.5f, fill);
+                    String t = p.onText.isEmpty() ? p.label : p.onText;
+                    if (!t.isEmpty() && r.height() >= 24 * scale) drawFitText(c, t, r, contrast(p.onColor), true, 0.42f);
+                } else {
+                    fill.setColor(0x88000000);   // 消灯：画像を暗くする
+                    c.drawRoundRect(r, rad * 0.5f, rad * 0.5f, fill);
+                }
+                drawChip(c, p, r);
+                if (stale) dim(c, rad * 0.5f);
+                break;
+            }
+            case BUTTON:
+            case SWITCH: {
+                boolean on = p.type == Panel.Type.BUTTON && p.isOn(mem);
+                boolean down = (p == pressed && pressedInside) || p == momentaryOn;
+                if (on) {
+                    fill.setColor((p.onColor & 0x00FFFFFF) | 0x80000000);
+                    c.drawRoundRect(r, rad, rad, fill);
+                    stroke.setColor(p.onColor);
+                    stroke.setStrokeWidth(Math.max(2f, 3 * scale));
+                    c.drawRoundRect(r, rad, rad, stroke);
+                }
+                if (down) {
+                    fill.setColor(0x66000000);
+                    c.drawRoundRect(r, rad, rad, fill);
+                }
+                if (p.type == Panel.Type.BUTTON) drawChip(c, p, r);
+                break;
+            }
+            case NUMBER:
+            case INPUT: {
+                fill.setColor(0xFF0C0F12);
+                c.drawRect(r, fill);
+                String v = p.displayValue(mem) + (p.unit.isEmpty() ? "" : " " + p.unit);
+                RectF va = new RectF(r.left + 2, r.top, r.right - 2, r.bottom);
+                drawFitTextAligned(c, v, va, stale ? 0xFF78909C : 0xFF69F0AE, true, 0.8f, Paint.Align.RIGHT);
+                drawChip(c, p, r);
+                break;
+            }
+            case TEXT:
+            default:
+                drawFitText(c, p.label, r, p.textColor, true, 0.7f);
+        }
+    }
+
     private void drawPart(Canvas c, Panel.Part p) {
         toScreen(p, r);
+        if (overlay && !editMode) {
+            drawOverlayPart(c, p);
+            return;
+        }
         float rad = Math.min(r.width(), r.height()) * 0.12f;
         boolean stale = !fresh && !editMode;
         switch (p.type) {

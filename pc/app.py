@@ -17,7 +17,7 @@ from slmpcore import (Device, MonitorItem, DeviceMemory, PlcClient, FORMATS, FOR
 import panel as pn
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.8"
+VERSION = "1.9"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -625,10 +625,17 @@ class PanelCanvas(tk.Canvas):
                 for gy in range(0, self.panel.height() + 1, step):
                     X, Y = self.ox + gx * s, self.oy + gy * s
                     self.create_rectangle(X, Y, X + 1, Y + 1, fill="#3A4048", width=0)
+        bg = self.bg_image(scr, self.panel.width() * s, self.panel.height() * s)
+        self.overlay = bg is not None
+        if bg is not None:
+            self.create_image(self.ox, self.oy, image=bg, anchor="nw")
         mem = self.win.app.link.mem
         fresh = self.win.app.link.fresh()
         for p in scr.parts:
-            self.draw_part(p, mem, fresh)
+            if self.overlay and not self.edit:
+                self.draw_overlay(p, mem, fresh)
+            else:
+                self.draw_part(p, mem, fresh)
         if self.edit:
             for p in scr.parts:
                 x1, y1, x2, y2 = self.rect(p)
@@ -670,6 +677,69 @@ class PanelCanvas(tk.Canvas):
         else:
             self.create_text(x1 + pad, y1 + pad * 0.6, text=p.device, fill=tc, font=f, anchor="nw")
         return f.metrics("linespace") * 0.8
+
+    # ---- 背景画像（GOTの画面など）の上に、部品の状態だけを重ねる
+    def bg_image(self, scr, w, h):
+        if not scr.background:
+            return None
+        key = (id(scr), len(scr.background), int(w), int(h))
+        cache = self.__dict__.setdefault("_bg", {})
+        if key in cache:
+            return cache[key]
+        img = None
+        try:
+            import base64, io
+            from PIL import Image, ImageTk
+            im = Image.open(io.BytesIO(base64.b64decode(scr.background))).convert("RGB")
+            img = ImageTk.PhotoImage(im.resize((max(1, int(w)), max(1, int(h))), Image.LANCZOS))
+        except Exception:
+            img = None
+        cache.clear()
+        cache[key] = img
+        return img
+
+    def chip(self, p, x1, y1, x2, y2):
+        if self.edit or not p.device or not self.win.app.store["showDev"]:
+            return
+        size = max(8, min(10 * self.scale, (y2 - y1) * 0.45))
+        f = self.font(size, False, True)
+        tw, th = f.measure(p.device), f.metrics("linespace")
+        self.create_rectangle(x1, y1, min(x2, x1 + tw + size * 0.4), y1 + th, fill="#000000", width=0)
+        self.create_text(x1 + size * 0.2, y1, text=p.device, fill="#FFFFFF", font=f, anchor="nw")
+
+    def draw_overlay(self, p, mem, fresh):
+        x1, y1, x2, y2 = self.rect(p)
+        rad = min(x2 - x1, y2 - y1) * 0.12
+        stale = not fresh
+        t = p.type
+        if t == "LAMP":
+            if p.is_on(mem):
+                self.round_rect(x1, y1, x2, y2, rad * 0.5, fill=argb(p.onColor), outline="")
+                txt = p.onText or p.label
+                if txt and (y2 - y1) >= 24 * self.scale:
+                    self.fit_text(txt, (x1, y1, x2, y2), contrast(p.onColor), True, 0.42)
+            else:
+                self.create_rectangle(x1, y1, x2, y2, fill="#000000", stipple="gray50", width=0)
+            self.chip(p, x1, y1, x2, y2)
+            if stale:
+                self.create_rectangle(x1, y1, x2, y2, fill="#202428", stipple="gray50", width=0)
+        elif t in ("BUTTON", "SWITCH"):
+            on = t == "BUTTON" and p.is_on(mem)
+            down = (p is self.pressed and self.pressed_inside) or p is self.momentary_on
+            if on:
+                self.create_rectangle(x1, y1, x2, y2, fill=argb(p.onColor), stipple="gray25", outline=argb(p.onColor),
+                                      width=max(2, 3 * self.scale))
+            if down:
+                self.create_rectangle(x1, y1, x2, y2, fill="#000000", stipple="gray50", width=0)
+            if t == "BUTTON":
+                self.chip(p, x1, y1, x2, y2)
+        elif t in ("NUMBER", "INPUT"):
+            self.create_rectangle(x1, y1, x2, y2, fill="#0C0F12", width=0)
+            v = p.display_value(mem) + ((" " + p.unit) if p.unit else "")
+            self.fit_text(v, (x1, y1, x2, y2), "#78909C" if stale else "#69F0AE", True, 0.8, anchor="e")
+            self.chip(p, x1, y1, x2, y2)
+        else:
+            self.fit_text(p.label, (x1, y1, x2, y2), argb(p.textColor), True, 0.7)
 
     def draw_part(self, p, mem, fresh):
         x1, y1, x2, y2 = self.rect(p)

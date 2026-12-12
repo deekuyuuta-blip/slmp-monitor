@@ -204,7 +204,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
     // ------------------------------------------------------------ 保存
 
     private Panel loadPanel() {
-        String json = prefs.getString("panel", null);
+        String json = Panel.loadJson(this);
         if (json != null) {
             try {
                 return Panel.fromJson(json);
@@ -215,7 +215,8 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
     }
 
     private void savePanel() {
-        prefs.edit().putString("panel", panel.toJson()).putInt("panelScreen", screenIndex).apply();
+        Panel.saveJson(this, panel.toJson());
+        prefs.edit().putInt("panelScreen", screenIndex).apply();
     }
 
     // ------------------------------------------------------------ 状態表示・ロック

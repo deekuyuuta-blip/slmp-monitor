@@ -409,7 +409,7 @@ public final class PlcClient extends Link {
             } catch (RuntimeException ignored) {
             }
         }
-        String json = prefs.getString("panel", null);
+        String json = Panel.loadJson(app);
         if (json != null) {
             try {
                 Panel p = Panel.fromJson(json);
