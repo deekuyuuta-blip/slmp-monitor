@@ -885,7 +885,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
     // ------------------------------------------------------------ 書き出し・読み込み
 
     private static final int REQ_OPEN_FILE = 201, REQ_SAVE_FILE = 202;
-    private static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_FILE_BYTES = 20 * 1024 * 1024;   // 背景画像入りは数MBになる
 
     private void exportPanel() {
         savePanel();
