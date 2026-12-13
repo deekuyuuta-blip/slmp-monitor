@@ -37,7 +37,7 @@ import java.util.List;
 public class PanelActivity extends Activity implements PanelView.Host, PlcLink.Listener {
 
     private static final long AUTO_LOCK_MS = 120_000;
-    private static final int M_EDIT = 1, M_SCREENS = 2, M_ORIENT = 3, M_EXPORT = 4, M_IMPORT = 5, M_LIST = 6, M_DEV = 7;
+    private static final int M_EDIT = 1, M_SCREENS = 2, M_ORIENT = 3, M_EXPORT = 4, M_IMPORT = 5, M_LIST = 6, M_DEV = 7, M_FULL = 8;
     private static final int C_OK = 0xFF2E7D32, C_ERR = 0xFFC62828, C_GRAY = 0xFF90A4AE;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -50,7 +50,12 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
     private Toast lastToast;
 
     private PanelView view;
-    private LinearLayout runBar, editBar, tabs;
+    private LinearLayout runBar, editBar, tabs, mini;
+    private HorizontalScrollView tabScroll;
+    private TextView miniStatus;
+    private Button miniLock;
+    /** 全画面：上のバー・タブ・スマホの通知バーを隠して、操作画面だけを出す */
+    private boolean fullscreen;
     private TextView status;
     private Button lockBtn, propBtn, dupBtn, delBtn, frontBtn;
 
@@ -114,6 +119,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
 
         // 画面タブ
         HorizontalScrollView hs = new HorizontalScrollView(this);
+        tabScroll = hs;
         tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setPadding(dp(4), 0, dp(4), 0);
@@ -123,8 +129,47 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         view = new PanelView(this);
         view.setHost(this);
         view.setShowDevice(prefs.getBoolean("showDevice", true));
-        root.addView(view, new LinearLayout.LayoutParams(-1, 0, 1f));
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.addView(view, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        // 全画面のときだけ出す、右下の小さい操作（通信の状態・ロック・メニュー）
+        mini = new LinearLayout(this);
+        mini.setOrientation(LinearLayout.HORIZONTAL);
+        mini.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.GradientDrawable mbg = new android.graphics.drawable.GradientDrawable();
+        mbg.setColor(0xB0101316);
+        mbg.setCornerRadius(dp(16));
+        mini.setBackground(mbg);
+        mini.setPadding(dp(6), 0, dp(2), 0);
+        miniStatus = new TextView(this);
+        miniStatus.setText("●");
+        miniStatus.setTextSize(16);
+        miniStatus.setPadding(dp(4), 0, dp(4), 0);
+        miniStatus.setOnClickListener(v -> {
+            if (!PlcLink.isRunning() && !PlcLink.isStarting()) PlcLink.startWithPassword(this, store.port(), store.plcIp());
+            else message(status.getText().toString());
+        });
+        mini.addView(miniStatus);
+        miniLock = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        miniLock.setTextSize(16);
+        miniLock.setMinWidth(0);
+        miniLock.setMinimumWidth(dp(40));
+        miniLock.setOnClickListener(v -> setUnlocked(!unlocked));
+        mini.addView(miniLock, new LinearLayout.LayoutParams(dp(44), dp(40)));
+        Button miniMore = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        miniMore.setText("⋮");
+        miniMore.setTextColor(0xFFFFFFFF);
+        miniMore.setTextSize(18);
+        miniMore.setMinWidth(0);
+        miniMore.setMinimumWidth(dp(40));
+        miniMore.setOnClickListener(v -> showMenu());
+        mini.addView(miniMore, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        android.widget.FrameLayout.LayoutParams mlp = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.END);
+        mlp.setMargins(0, 0, dp(6), dp(6));
+        frame.addView(mini, mlp);
+        root.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
+        fullscreen = prefs.getBoolean("fullscreen", true);
 
         applyOrientation();
         view.setPanel(panel, screenIndex);
@@ -250,6 +295,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
     private void setStatus(String s, int color) {
         if (!s.contentEquals(status.getText())) status.setText(s);
         status.setTextColor(color);
+        if (miniStatus != null) miniStatus.setTextColor(color);
     }
 
     private void setUnlocked(boolean u) {
@@ -257,6 +303,10 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         if (u) lastOperated = System.currentTimeMillis();
         lockBtn.setText(u ? "🔓 操作可" : "🔒 ロック中");
         lockBtn.setTextColor(u ? 0xFFFF8F00 : 0xFF000000);
+        if (miniLock != null) {
+            miniLock.setText(u ? "🔓" : "🔒");
+            miniLock.setBackgroundColor(u ? 0x60FF8F00 : 0x00000000);
+        }
     }
 
     @Override
@@ -265,13 +315,15 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         if (!fresh()) return "PLCと通信していないため操作できません";
         if (!unlocked) {
             flashLock();
-            return "ロック中です。右上の「🔒」をタップして解除してください";
+            return fullscreen ? "ロック中です。右下の「🔒」をタップして解除してください"
+                    : "ロック中です。右上の「🔒」をタップして解除してください";
         }
         return null;
     }
 
     private void flashLock() {
         lockBtn.setTextColor(C_ERR);
+        if (miniLock != null) miniLock.setBackgroundColor(0xA0E53935);
         main.postDelayed(() -> setUnlocked(unlocked), 400);
     }
 
@@ -407,6 +459,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         runBar.setVisibility(e ? View.GONE : View.VISIBLE);
         editBar.setVisibility(e ? View.VISIBLE : View.GONE);
         view.setEditMode(e);
+        applyFullscreen();
         if (e) message("編集モード：部品をタップで選択、もう一度タップで設定。ドラッグで移動、右下のつまみで大きさ変更");
         rebuildTabs();
         selectionChanged(null);
@@ -877,6 +930,45 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         return box;
     }
 
+    /** 全画面の切り替え（編集中はバーが要るので全画面にしない） */
+    @SuppressWarnings("deprecation")
+    private void applyFullscreen() {
+        if (mini == null) return;
+        boolean fs = fullscreen && !editMode;
+        if (!editMode) runBar.setVisibility(fs ? View.GONE : View.VISIBLE);
+        tabScroll.setVisibility(fs ? View.GONE : View.VISIBLE);
+        mini.setVisibility(fs ? View.VISIBLE : View.GONE);
+        android.view.Window w = getWindow();
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.view.WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = fs ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    : android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            w.setAttributes(lp);
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                if (fs) {
+                    c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    c.hide(android.view.WindowInsets.Type.systemBars());
+                } else {
+                    c.show(android.view.WindowInsets.Type.systemBars());
+                }
+            }
+        } else {
+            w.getDecorView().setSystemUiVisibility(fs
+                    ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    : View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyFullscreen();   // ダイアログを閉じたあとなどに、隠したバーが出たままにならないように
+    }
+
     private void applyOrientation() {
         setRequestedOrientation(panel.landscape ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -1077,8 +1169,9 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
     // ------------------------------------------------------------ メニュー
 
     private void showMenu() {
-        final int[] ids = {M_EDIT, M_SCREENS, M_ORIENT, M_DEV, M_EXPORT, M_IMPORT, M_LIST};
-        String[] names = {editMode ? "編集を終了" : "画面を編集", "画面の管理", panel.isCustom() ? (panel.fill ? "比率を保って表示" : "画面いっぱいに表示")
+        final int[] ids = {M_EDIT, M_SCREENS, M_FULL, M_ORIENT, M_DEV, M_EXPORT, M_IMPORT, M_LIST};
+        String[] names = {editMode ? "編集を終了" : "画面を編集", "画面の管理",
+                fullscreen ? "全画面をやめる（バーとタブを出す）" : "全画面にする", panel.isCustom() ? (panel.fill ? "比率を保って表示" : "画面いっぱいに表示")
                 : panel.landscape ? "縦向きにする" : "横向きにする",
                 prefs.getBoolean("showDevice", true) ? "デバイス番号を隠す" : "デバイス番号を表示",
                 "書き出し（バックアップ）", "読み込み", "一覧画面に戻る"};
@@ -1090,6 +1183,11 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         switch (id) {
             case M_EDIT:
                 setEditMode(!editMode);
+                break;
+            case M_FULL:
+                fullscreen = !fullscreen;
+                prefs.edit().putBoolean("fullscreen", fullscreen).apply();
+                applyFullscreen();
                 break;
             case M_SCREENS:
                 manageScreens();
