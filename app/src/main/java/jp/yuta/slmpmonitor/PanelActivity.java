@@ -36,7 +36,6 @@ import java.util.List;
 /** GOT風の操作画面（運転モード／編集モード） */
 public class PanelActivity extends Activity implements PanelView.Host, PlcLink.Listener {
 
-    private static final long AUTO_LOCK_MS = 120_000;
     private static final int M_EDIT = 1, M_SCREENS = 2, M_ORIENT = 3, M_EXPORT = 4, M_IMPORT = 5, M_LIST = 6, M_DEV = 7, M_FULL = 8;
     private static final int C_OK = 0xFF2E7D32, C_ERR = 0xFFC62828, C_GRAY = 0xFF90A4AE;
 
@@ -274,7 +273,8 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         boolean fresh = fresh();
         view.setFresh(fresh);
         if (editMode) return;
-        if (unlocked && System.currentTimeMillis() - lastOperated > AUTO_LOCK_MS) {
+        long lockMs = store.autoLockSec() * 1000L;
+        if (unlocked && lockMs > 0 && System.currentTimeMillis() - lastOperated > lockMs) {
             setUnlocked(false);
             message("一定時間操作がなかったのでロックしました");
         }

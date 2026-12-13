@@ -47,6 +47,9 @@ final class ItemStore {
 
     /** 読出し周期（ms） */
     int pollMs() { return prefs.getInt("pollMs", 200); }
+    /** 操作ロック：最後の操作からこの秒数で自動ロック（0＝自動でロックしない） */
+    int autoLockSec() { return prefs.getInt("autoLockSec", 120); }
+    void saveAutoLockSec(int s) { prefs.edit().putInt("autoLockSec", s).apply(); }
     void savePollMs(int ms) { prefs.edit().putInt("pollMs", ms).apply(); }
 
     /** リモートパスワードを使う */

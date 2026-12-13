@@ -17,7 +17,7 @@ from slmpcore import (Device, MonitorItem, DeviceMemory, PlcClient, FORMATS, FOR
 import panel as pn
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.11"
+VERSION = "1.12"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -101,7 +101,7 @@ def config_dir():
 
 class Store:
     DEFAULTS = {"plcIp": "192.168.1.1", "plcPort": 5010, "plcUdp": True, "pollMs": 200,
-                "heartbeat": "D2019", "staleSec": 3, "autoStart": False, "openPanelOnStart": False,
+                "heartbeat": "D2019", "staleSec": 3, "autoLockSec": AUTO_LOCK_SEC, "autoStart": False, "openPanelOnStart": False,
                 "usePw": False, "pw": "", "showDev": True, "items": None, "panel": None, "lastDir": ""}
 
     def __init__(self, path=None):
@@ -354,6 +354,7 @@ class SettingsDialog(Dialog):
         self.v_pw = tk.StringVar()
         self.v_hb = tk.StringVar(value=store["heartbeat"])
         self.v_stale = tk.StringVar(value=str(store["staleSec"]))
+        self.v_lock = tk.StringVar(value=str(store["autoLockSec"]))
         self.v_auto = tk.BooleanVar(value=bool(store["autoStart"]))
         self.v_panel = tk.BooleanVar(value=bool(store["openPanelOnStart"]))
         b = self.body
@@ -398,6 +399,10 @@ class SettingsDialog(Dialog):
         r += 2
         self.row(r, "通信なし判定（秒）", ttk.Entry(b, textvariable=self.v_stale, width=24))
         r += 1
+        self.row(r, "操作ロックまでの時間（秒）", ttk.Entry(b, textvariable=self.v_lock, width=24))
+        r += 1
+        ttk.Label(b, text="🔓にしたあと、この秒数操作しないと🔒に戻ります。0＝自動でロックしない", foreground="#607D8B").grid(row=r, column=1, sticky="w")
+        r += 1
         ttk.Separator(b).grid(row=r, column=0, columnspan=2, sticky="we", pady=8)
         r += 1
         ttk.Checkbutton(b, text="起動時に自動で通信を開始", variable=self.v_auto).grid(row=r, column=0, columnspan=2, sticky="w")
@@ -438,6 +443,12 @@ class SettingsDialog(Dialog):
         except (ValueError, AssertionError):
             messagebox.showerror(APP_NAME, "通信なし判定は1〜60秒で入力してください", parent=self)
             return None
+        try:
+            lock = int(self.v_lock.get())
+            assert 0 <= lock <= 3600
+        except (ValueError, AssertionError):
+            messagebox.showerror(APP_NAME, "操作ロックまでの時間は0〜3600秒で入力してください（0＝自動でロックしない）", parent=self)
+            return None
         hb = self.v_hb.get().strip().upper()
         if hb:
             try:
@@ -464,6 +475,7 @@ class SettingsDialog(Dialog):
         s["usePw"] = self.v_usepw.get()
         s["plcIp"], s["plcPort"], s["plcUdp"], s["pollMs"] = ip, port, self.v_udp.get(), poll
         s["heartbeat"], s["staleSec"] = hb, stale
+        s["autoLockSec"] = lock
         s["autoStart"], s["openPanelOnStart"] = self.v_auto.get(), self.v_panel.get()
         s.save()
         return True
@@ -1799,7 +1811,8 @@ class App:
         self.update_buttons()
 
     def check_auto_lock(self):
-        if self.unlocked and time.time() - self.last_operated > AUTO_LOCK_SEC:
+        sec = int(self.store["autoLockSec"] or 0)
+        if self.unlocked and sec > 0 and time.time() - self.last_operated > sec:
             self.set_unlocked(False)
 
     # ---- 通信
