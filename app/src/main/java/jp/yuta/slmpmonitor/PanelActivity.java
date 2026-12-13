@@ -878,7 +878,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
     }
 
     private void applyOrientation() {
-        setRequestedOrientation(panel.landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        setRequestedOrientation(panel.landscape ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
