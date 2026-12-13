@@ -142,9 +142,18 @@ public final class PlcLink {
                     });
                 }
             };
+            // requestNetwork にすると、通信中はこのWi-Fiを「使用中」としてAndroidに伝えられる。
+            // インターネットのないWi-Fi（PLC用の無線ルーター）でも、Androidが勝手に切ったり
+            // モバイルデータへ切り替えたりしにくくなる。
             android.net.NetworkRequest req = new android.net.NetworkRequest.Builder()
-                    .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI).build();
-            cm.registerNetworkCallback(req, wifiCallback);
+                    .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                    .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build();
+            try {
+                cm.requestNetwork(req, wifiCallback);
+            } catch (RuntimeException e) {
+                cm.registerNetworkCallback(req, wifiCallback);
+            }
         } catch (RuntimeException ignored) {
         }
     }
