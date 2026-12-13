@@ -20,7 +20,7 @@ public class SettingsActivity extends Activity {
     private static final int COLOR_WARN = 0xFFE65100;
 
     private ItemStore store;
-    private EditText plcIp, heartbeat, staleSec, plcPort, pollMs, autoLock;
+    private EditText plcIp, heartbeat, staleSec, plcPort, pollMs, autoLock, wifiSsid, wifiPass;
     private android.widget.RadioButton protoUdp, protoTcp, codeBin, codeAscii;
     private CheckBox usePw, savePw;
     private EditText pwField;
@@ -133,6 +133,15 @@ public class SettingsActivity extends Activity {
         autoLock = field(f, "操作ロックまでの時間（秒）", "例: 120", InputType.TYPE_CLASS_NUMBER,
                 "操作画面で🔓（操作可）にしたあと、この秒数ボタンを押さないと自動で🔒（ロック）に戻ります。0にすると自動ではロックしません。");
         autoLock.setText(String.valueOf(store.autoLockSec()));
+
+        section(f, "Wi-Fi");
+        wifiSsid = field(f, "つなぐWi-Fiの名前（SSID）", "例: TL-WR902AC", InputType.TYPE_CLASS_TEXT,
+                "通信開始のとき、PLCと同じネットワークにつながっていなければ、このWi-Fiへの接続をスマホが確認してきます（Android 10以上）。"
+                        + "アプリ専用の接続なので、インターネットがなくても切られにくくなります。空欄なら今のWi-Fiをそのまま使います。");
+        wifiSsid.setText(store.wifiSsid());
+        wifiPass = field(f, "Wi-Fiのパスワード", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                "このスマホの中だけに保存します。パスワードのないWi-Fiなら空欄。");
+        wifiPass.setText(store.wifiPass());
 
         section(f, "起動");
         autoStart = new CheckBox(this);
@@ -254,6 +263,7 @@ public class SettingsActivity extends Activity {
         store.savePlcAscii(codeAscii.isChecked());
         store.savePollMs(pm);
         store.saveAutoLockSec(al);
+        store.saveWifi(wifiSsid.getText().toString().trim(), wifiPass.getText().toString());
         store.savePlcIp(ip);
         store.saveHeartbeat(hb);
         store.saveStaleSec(st);

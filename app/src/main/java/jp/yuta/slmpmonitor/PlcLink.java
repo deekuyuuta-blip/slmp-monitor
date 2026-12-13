@@ -81,8 +81,8 @@ public final class PlcLink {
                 boundNetwork = null;
                 return;
             }
-            android.net.Network wifi = null;
-            for (android.net.Network n : cm.getAllNetworks()) {
+            android.net.Network wifi = ssidNetwork;   // 指定のWi-Fiにつないだなら、それを使う
+            if (wifi == null) for (android.net.Network n : cm.getAllNetworks()) {
                 android.net.NetworkCapabilities c = cm.getNetworkCapabilities(n);
                 // VPNは下にあるWi-Fiの種別も名乗るので除外する（VPN側に固定するとPLCと話せない）
                 if (c != null && !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
@@ -310,11 +310,108 @@ public final class PlcLink {
         return System.currentTimeMillis() - s.lastRequestMillis <= staleMs;
     }
 
+    // ------------------------------------------------------------ 指定のWi-Fiにつなぐ
+    // 設定のSSIDがあり、PLCと同じネットワークにまだつながっていなければ、
+    // Androidの「このアプリがWi-Fiに接続しようとしています」の確認を出して、そのWi-Fiにつなぐ。
+    // この接続はアプリ専用なので、インターネットがなくても切られにくい。
+
+    private static android.net.ConnectivityManager.NetworkCallback ssidCallback;
+    private static android.net.Network ssidNetwork;
+
+    /** PLCと同じサブネットのネットワーク（VPN以外）にもうつながっていれば true */
+    private static boolean onPlcSubnet(String ip) {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) app.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+            byte[] t = java.net.InetAddress.getByName(ip).getAddress();
+            if (cm == null || t.length != 4) return false;
+            int ti = java.nio.ByteBuffer.wrap(t).getInt();
+            for (android.net.Network n : cm.getAllNetworks()) {
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                android.net.LinkProperties lp = cm.getLinkProperties(n);
+                if (lp == null || (nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN))) continue;
+                for (android.net.LinkAddress la : lp.getLinkAddresses()) {
+                    byte[] a = la.getAddress().getAddress();
+                    int pre = la.getPrefixLength();
+                    if (a.length != 4 || pre <= 0 || pre > 32) continue;
+                    int mask = pre == 32 ? -1 : ~((1 << (32 - pre)) - 1);
+                    if ((java.nio.ByteBuffer.wrap(a).getInt() & mask) == (ti & mask)) return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static void requestSsid(final String ssid, final String pass, final Runnable then) {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) app.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return;
+        android.net.wifi.WifiNetworkSpecifier.Builder sb = new android.net.wifi.WifiNetworkSpecifier.Builder().setSsid(ssid);
+        if (!pass.isEmpty()) sb.setWpa2Passphrase(pass);
+        android.net.NetworkRequest req = new android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .setNetworkSpecifier(sb.build())
+                .build();
+        final boolean[] done = {false};
+        ssidCallback = new android.net.ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(android.net.Network network) {
+                main.post(() -> {
+                    ssidNetwork = network;
+                    if (!done[0]) {
+                        done[0] = true;
+                        notifyListeners("Wi-Fi「" + ssid + "」に接続しました");
+                        then.run();
+                    }
+                });
+            }
+
+            @Override
+            public void onLost(android.net.Network network) {
+                main.post(() -> {
+                    if (network.equals(ssidNetwork)) ssidNetwork = null;
+                });
+            }
+
+            @Override
+            public void onUnavailable() {
+                main.post(() -> {
+                    ssidCallback = null;
+                    notifyListeners("Wi-Fi「" + ssid + "」に接続できませんでした（近くにない・パスワード違い・接続を許可しなかった）");
+                });
+            }
+        };
+        try {
+            cm.requestNetwork(req, ssidCallback, 60_000);
+            notifyListeners("Wi-Fi「" + ssid + "」に接続しています…（確認が出たら「接続」を押してください）");
+        } catch (RuntimeException e) {
+            ssidCallback = null;
+            notifyListeners("Wi-Fiに接続できません: " + e.getMessage());
+        }
+    }
+
+    private static void releaseSsid() {
+        if (ssidCallback == null) return;
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) app.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+            if (cm != null) cm.unregisterNetworkCallback(ssidCallback);
+        } catch (RuntimeException ignored) {
+        }
+        ssidCallback = null;
+        ssidNetwork = null;
+    }
+
     public static void start(final int port, final String plcIp) {
         if (server != null || starting) return;
         if (password() == null) {
             // パスワード未入力（Wi-Fi切替や設定変更でのやり直し時など）：開始ボタンで入力してもらう
             notifyListeners("リモートパスワードを入力するため、通信開始を押してください");
+            return;
+        }
+        String ssid = prefs.getString("wifiSsid", "").trim();
+        if (!ssid.isEmpty() && android.os.Build.VERSION.SDK_INT >= 29 && ssidNetwork == null
+                && plcIp != null && !onPlcSubnet(plcIp)) {
+            if (ssidCallback == null) requestSsid(ssid, prefs.getString("wifiPass", ""), () -> start(port, plcIp));
             return;
         }
         starting = true;
@@ -355,6 +452,7 @@ public final class PlcLink {
         holdWifi(false);
         watchWifi(false);
         bindToWifi(false);
+        releaseSsid();
         if (app != null) PlcService.stop(app);
         if (s != null) {
             if (s instanceof PlcClient) stopping = (PlcClient) s;

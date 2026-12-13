@@ -48,6 +48,10 @@ final class ItemStore {
     /** 読出し周期（ms） */
     int pollMs() { return prefs.getInt("pollMs", 200); }
     /** 操作ロック：最後の操作からこの秒数で自動ロック（0＝自動でロックしない） */
+    /** つなぐWi-Fi（空なら今つながっているWi-Fiをそのまま使う） */
+    String wifiSsid() { return prefs.getString("wifiSsid", ""); }
+    String wifiPass() { return prefs.getString("wifiPass", ""); }
+    void saveWifi(String ssid, String pass) { prefs.edit().putString("wifiSsid", ssid).putString("wifiPass", pass).apply(); }
     int autoLockSec() { return prefs.getInt("autoLockSec", 120); }
     void saveAutoLockSec(int s) { prefs.edit().putInt("autoLockSec", s).apply(); }
     void savePollMs(int ms) { prefs.edit().putInt("pollMs", ms).apply(); }
