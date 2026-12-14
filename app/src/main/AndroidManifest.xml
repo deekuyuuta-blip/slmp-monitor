@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- アプリ内の「アプリの更新」でインストールするため -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -36,6 +38,9 @@
             android:exported="false"
             android:label="設定"
             android:windowSoftInputMode="adjustResize" />
+        <receiver
+            android:name=".Updater$Receiver"
+            android:exported="false" />
         <service
             android:name=".PlcService"
             android:exported="false"

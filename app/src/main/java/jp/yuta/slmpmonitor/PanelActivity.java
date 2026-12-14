@@ -36,7 +36,7 @@ import java.util.List;
 /** GOT風の操作画面（運転モード／編集モード） */
 public class PanelActivity extends Activity implements PanelView.Host, PlcLink.Listener {
 
-    private static final int M_EDIT = 1, M_SCREENS = 2, M_ORIENT = 3, M_EXPORT = 4, M_IMPORT = 5, M_LIST = 6, M_DEV = 7, M_FULL = 8;
+    private static final int M_EDIT = 1, M_SCREENS = 2, M_ORIENT = 3, M_EXPORT = 4, M_IMPORT = 5, M_LIST = 6, M_DEV = 7, M_FULL = 8, M_UPDATE = 9;
     private static final int C_OK = 0xFF2E7D32, C_ERR = 0xFFC62828, C_GRAY = 0xFF90A4AE;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -1169,12 +1169,12 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
     // ------------------------------------------------------------ メニュー
 
     private void showMenu() {
-        final int[] ids = {M_EDIT, M_SCREENS, M_FULL, M_ORIENT, M_DEV, M_EXPORT, M_IMPORT, M_LIST};
+        final int[] ids = {M_EDIT, M_SCREENS, M_FULL, M_ORIENT, M_DEV, M_EXPORT, M_IMPORT, M_UPDATE, M_LIST};
         String[] names = {editMode ? "編集を終了" : "画面を編集", "画面の管理",
                 fullscreen ? "全画面をやめる（バーとタブを出す）" : "全画面にする", panel.isCustom() ? (panel.fill ? "比率を保って表示" : "画面いっぱいに表示")
                 : panel.landscape ? "縦向きにする" : "横向きにする",
                 prefs.getBoolean("showDevice", true) ? "デバイス番号を隠す" : "デバイス番号を表示",
-                "書き出し（バックアップ）", "読み込み", "一覧画面に戻る"};
+                "書き出し（バックアップ）", "読み込み", "アプリの更新", "一覧画面に戻る"};
         new AlertDialog.Builder(this).setTitle("メニュー")
                 .setItems(names, (d, which) -> menuAction(ids[which])).show();
     }
@@ -1220,6 +1220,10 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
                 break;
             case M_IMPORT:
                 importPanel();
+                break;
+            case M_UPDATE:
+                view.releaseMomentary();
+                Updater.check(this);
                 break;
             case M_LIST:
                 finish();

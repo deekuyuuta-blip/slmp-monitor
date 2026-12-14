@@ -45,6 +45,9 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --onefile --windowed --name SLMPMonitor --paths pc pc/app.py
           Copy-Item dist/SLMPMonitor.exe SLMPMonitor.exe
+          # アプリ内の「アプリの更新」が見る版番号
+          $v = (Select-String -Path pc/app.py -Pattern '^VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+          Set-Content -Path pc-version.txt -Value $v -NoNewline
           Compress-Archive -Path selftest_out/* -DestinationPath selftest.zip -Force
 
       - name: Publish to pc-latest release
@@ -53,7 +56,7 @@ jobs:
         shell: bash
         run: |
           gh release delete pc-latest --yes --cleanup-tag || true
-          gh release create pc-latest SLMPMonitor.exe selftest.zip selftest_out/*.png selftest_out/result.txt \
+          gh release create pc-latest SLMPMonitor.exe pc-version.txt selftest.zip selftest_out/*.png selftest_out/result.txt \
             --prerelease=false --latest=false \
             --title "SLMPモニタ PC版 最新" \
             --notes "コミット ${GITHUB_SHA::7} からの自動ビルド（Windows）。自動試験: ${{ steps.selftest.outcome }}"

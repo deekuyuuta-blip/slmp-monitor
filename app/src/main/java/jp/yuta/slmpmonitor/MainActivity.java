@@ -40,7 +40,7 @@ public class MainActivity extends Activity implements PlcLink.Listener {
     private static final int COLOR_GRAY = 0xFF9E9E9E;
     private static final int COLOR_ERR = 0xFFC62828;
     private static final int COLOR_VALUE = 0xFF1565C0;
-    private static final int MENU_LOG = 1, MENU_SETTINGS = 2, MENU_HELP = 3;
+    private static final int MENU_LOG = 1, MENU_SETTINGS = 2, MENU_HELP = 3, MENU_UPDATE = 4;
     private static final int REQ_SETTINGS = 10;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -515,6 +515,7 @@ public class MainActivity extends Activity implements PlcLink.Listener {
         menu.add(0, MENU_LOG, 0, "通信ログ");
         menu.add(0, MENU_SETTINGS, 1, "設定");
         menu.add(0, MENU_HELP, 2, "使い方");
+        menu.add(0, MENU_UPDATE, 3, "アプリの更新");
         return true;
     }
 
@@ -523,6 +524,10 @@ public class MainActivity extends Activity implements PlcLink.Listener {
         int id = item.getItemId();
         if (id == MENU_LOG) {
             showLog();
+            return true;
+        }
+        if (id == MENU_UPDATE) {
+            Updater.check(this);
             return true;
         }
         if (id == MENU_SETTINGS) {

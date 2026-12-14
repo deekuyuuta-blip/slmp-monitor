@@ -15,9 +15,10 @@ from tkinter import ttk, messagebox, filedialog, simpledialog
 
 from slmpcore import (Device, MonitorItem, DeviceMemory, PlcClient, FORMATS, FORMAT_LABELS, format_words)
 import panel as pn
+import updater
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.13"
+VERSION = "1.14"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -1328,6 +1329,7 @@ class PanelWindow(tk.Toplevel):
         m.add_separator()
         m.add_command(label=("✓ " if self.app.store["showDev"] else "　") + "デバイス番号を表示", command=self.toggle_dev)
         m.add_command(label="通信ログ", command=self.app.show_log)
+        m.add_command(label="アプリの更新", command=self.app.check_update)
         m.tk_popup(self.btn_menu.winfo_rootx(), self.btn_menu.winfo_rooty() + self.btn_menu.winfo_height())
 
     def toggle_dev(self):
@@ -1651,6 +1653,7 @@ class App:
         ttk.Button(top, text="⚙ 設定", command=self.open_settings).pack(side="left")
         ttk.Button(top, text="ログ", command=self.show_log).pack(side="left", padx=6)
         ttk.Button(top, text="使い方", command=self.show_help).pack(side="left")
+        ttk.Button(top, text="アプリの更新", command=self.check_update).pack(side="left", padx=6)
 
         info = ttk.Frame(root, padding=(10, 6, 10, 0))
         info.pack(fill="x")
@@ -1908,7 +1911,16 @@ class App:
             "・通信できていないとき、ロック中は操作できません\n"
             "・非常停止など安全に関わる操作には使わないでください"), parent=self.root)
 
+    def check_update(self):
+        if self.panel_win:
+            self.panel_win.canvas.release_momentary()
+        updater.check(self.root, APP_NAME, VERSION, before_restart=self.shutdown)
+
     def quit(self):
+        self.shutdown()
+        self.root.destroy()
+
+    def shutdown(self):
         remember_window(self.root, self.store, "main")
         if self.log_win and self.log_win.winfo_exists():
             remember_window(self.log_win, self.store, "log")
@@ -1916,7 +1928,6 @@ class App:
         if self.panel_win:
             self.panel_win.close()
         self.link.stop()
-        self.root.destroy()
 
 
 def main():
@@ -1925,6 +1936,7 @@ def main():
         windll.shcore.SetProcessDpiAwareness(1)
     except Exception:
         pass
+    updater.cleanup_old()
     root = tk.Tk()
     App(root)
     root.mainloop()

@@ -33,7 +33,13 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk slmp-monitor.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk slmp-monitor.apk
+          # アプリ内の「アプリの更新」が見る版番号（versionCode versionName）
+          code=$(grep -oP "versionCode \K[0-9]+" app/build.gradle)
+          name=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          echo "$code $name" > version.txt
+          cat version.txt
 
       - uses: actions/upload-artifact@v4
         with:
@@ -46,6 +52,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest slmp-monitor.apk \
+          gh release create latest slmp-monitor.apk version.txt \
             --title "SLMPモニタ 最新版" \
             --notes "コミット ${GITHUB_SHA::7} からの自動ビルド"
