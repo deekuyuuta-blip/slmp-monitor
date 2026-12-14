@@ -135,6 +135,8 @@ public final class Panel {
         public Action action = Action.MOMENTARY;
         public String setValue = "1";
         public int minOnMs = 500;
+        /** 押し続け時間（GOTの「ON遅延」）。この時間押し続けたらONにする。0なら押した瞬間 */
+        public int holdMs = 0;
         public String onText = "", offText = "";
         public int onColor = COLORS[0], offColor = COLORS[8], textColor = 0xFFFFFFFF;
         public MonitorItem.Format format = MonitorItem.Format.S16;
@@ -161,6 +163,7 @@ public final class Panel {
             p.action = action;
             p.setValue = setValue;
             p.minOnMs = minOnMs;
+            p.holdMs = holdMs;
             p.onText = onText;
             p.offText = offText;
             p.onColor = onColor;
@@ -552,6 +555,7 @@ public final class Panel {
         o.put("action", p.action.name());
         o.put("setValue", p.setValue);
         o.put("minOnMs", p.minOnMs);
+        if (p.holdMs > 0) o.put("holdMs", p.holdMs);
         o.put("onText", p.onText);
         o.put("offText", p.offText);
         o.put("onColor", String.format(Locale.ROOT, "#%08X", p.onColor));
@@ -624,6 +628,7 @@ public final class Panel {
         p.action = Action.valueOf(o.optString("action", "MOMENTARY"));
         p.setValue = o.optString("setValue", "1");
         p.minOnMs = Math.max(0, Math.min(5000, o.optInt("minOnMs", 500)));
+        p.holdMs = Math.max(0, Math.min(10000, o.optInt("holdMs", 0)));
         p.onText = o.optString("onText", "");
         p.offText = o.optString("offText", "");
         p.onColor = parseColor(o.optString("onColor", ""), COLORS[0]);

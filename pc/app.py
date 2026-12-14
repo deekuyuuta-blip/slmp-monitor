@@ -17,7 +17,7 @@ from slmpcore import (Device, MonitorItem, DeviceMemory, PlcClient, FORMATS, FOR
 import panel as pn
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.12"
+VERSION = "1.13"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -862,7 +862,18 @@ class PanelCanvas(tk.Canvas):
         self.pressed = p
         self.pressed_inside = True
         if p.type == "BUTTON" and p.action == "MOMENTARY":
-            self.press_momentary(p)
+            if p.holdMs > 0:
+                # 押し続け（ON遅延）：決めた時間押し続けたらON。途中で離せば何もしない
+                def held(hp=p):
+                    self.pending_hold = None
+                    if self.pressed is hp and self.pressed_inside:
+                        self.press_momentary(hp)
+                    self.redraw()
+                self.cancel_hold()
+                self.pending_hold = self.after(p.holdMs, held)
+                self.win.message("押し続けてください（%.1f秒）" % (p.holdMs / 1000.0))
+            else:
+                self.press_momentary(p)
         self.redraw()
 
     def on_motion(self, e):
@@ -896,6 +907,7 @@ class PanelCanvas(tk.Canvas):
         self.pressed = None
         if p is not None:
             if p.type == "BUTTON" and p.action == "MOMENTARY":
+                self.cancel_hold()
                 self.release_momentary_later()
             elif inside:
                 self.win.tapped(p)
@@ -917,6 +929,12 @@ class PanelCanvas(tk.Canvas):
         self.redraw()
 
     # ---- モーメンタリ
+    def cancel_hold(self):
+        h = self.__dict__.get("pending_hold")
+        if h is not None:
+            self.after_cancel(h)
+        self.pending_hold = None
+
     def press_momentary(self, p):
         if self.pending_release is not None:
             self.after_cancel(self.pending_release[0])
@@ -954,6 +972,7 @@ class PanelCanvas(tk.Canvas):
 
     def release_momentary(self):
         """画面を離れるときなど、押しっぱなしのモーメンタリを即OFF"""
+        self.cancel_hold()
         if self.pending_release is not None:
             self.after_cancel(self.pending_release[0])
             self.pending_release[1]()

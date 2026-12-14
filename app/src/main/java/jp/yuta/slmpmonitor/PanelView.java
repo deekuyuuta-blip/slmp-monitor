@@ -582,7 +582,19 @@ public class PanelView extends View {
                 pressed = p;
                 pressedInside = true;
                 if (p.type == Panel.Type.BUTTON && p.action == Panel.Action.MOMENTARY) {
-                    pressMomentary(p);
+                    if (p.holdMs > 0) {
+                        // 押し続け（ON遅延）：決めた時間押し続けたらON。途中で離せば何もしない
+                        final Panel.Part hp = p;
+                        pendingHold = () -> {
+                            pendingHold = null;
+                            if (pressed == hp && pressedInside) pressMomentary(hp);
+                            invalidate();
+                        };
+                        postDelayed(pendingHold, p.holdMs);
+                        host.message("押し続けてください（" + (p.holdMs / 1000.0) + "秒）");
+                    } else {
+                        pressMomentary(p);
+                    }
                 }
                 invalidate();
                 return true;
@@ -602,6 +614,7 @@ public class PanelView extends View {
                 pressed = null;
                 if (p != null) {
                     if (p.type == Panel.Type.BUTTON && p.action == Panel.Action.MOMENTARY) {
+                        cancelHold();
                         releaseMomentaryLater();
                     } else if (inside) {
                         tapped(p);
@@ -612,6 +625,7 @@ public class PanelView extends View {
             }
             case MotionEvent.ACTION_CANCEL:
                 pressed = null;
+                cancelHold();
                 releaseMomentaryLater();
                 invalidate();
                 return true;
@@ -672,6 +686,15 @@ public class PanelView extends View {
         }
     }
 
+    private Runnable pendingHold;
+
+    private void cancelHold() {
+        if (pendingHold != null) {
+            removeCallbacks(pendingHold);
+            pendingHold = null;
+        }
+    }
+
     private void pressMomentary(Panel.Part p) {
         if (pendingRelease != null) {
             removeCallbacks(pendingRelease);
@@ -709,6 +732,7 @@ public class PanelView extends View {
 
     /** 画面を離れるときなど、押しっぱなしのモーメンタリを即OFF */
     public void releaseMomentary() {
+        cancelHold();
         if (pendingRelease != null) {
             removeCallbacks(pendingRelease);
             pendingRelease.run();
