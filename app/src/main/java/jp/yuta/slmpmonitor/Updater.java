@@ -2,36 +2,29 @@ package jp.yuta.slmpmonitor;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.PendingIntent;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageInstaller;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
-import android.os.Build;
-import android.provider.Settings;
-import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * アプリの更新。GitHub の「latest」リリースから新しい版を取ってきてインストールする。
- * PLC用のWi-Fi（インターネットなし）につないだままでも、モバイルデータなどインターネットに
- * 出られる回線を探して使う。
+ * アプリの更新。GitHub の「latest」リリースの版を調べ、新しければブラウザでダウンロードする。
+ * （自分でインストールする方式は Play プロテクトに有害アプリと判定されるため使わない）
+ * 版の確認は、PLC用のWi-Fi（インターネットなし）につないだままでも、モバイルデータなど
+ * インターネットに出られる回線を探して使う。
  */
 public final class Updater {
     private static final String BASE = "https://github.com/deekuyuuta-blip/slmp-monitor/releases/download/latest/";
-    static final String ACTION_DONE = "jp.yuta.slmpmonitor.UPDATE_DONE";
 
     private Updater() {
     }
@@ -58,9 +51,10 @@ public final class Updater {
                     }
                     new AlertDialog.Builder(a).setTitle("アプリの更新")
                             .setMessage("新しい版があります。\n\n今: " + me.versionName + "\n新: " + name
-                                    + "\n\n更新中はPLCとの通信が止まります。機械を操作していないときに行ってください。"
+                                    + "\n\nブラウザで新しい版をダウンロードします。終わったら開いてインストールしてください。"
+                                    + "\nインストール中はPLCとの通信が止まります。機械を操作していないときに行ってください。"
                                     + "\n（画面データ・設定はそのまま残ります）")
-                            .setPositiveButton("更新する", (d, w) -> download(a))
+                            .setPositiveButton("ダウンロード", (d, w) -> download(a))
                             .setNegativeButton("あとで", null).show();
                 });
             } catch (Exception e) {
@@ -72,64 +66,12 @@ public final class Updater {
         }).start();
     }
 
+    /** ブラウザで最新版をダウンロードする（インストールはいつもどおり手で行う） */
     private static void download(Activity a) {
-        if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(a).setTitle("許可が必要です")
-                    .setMessage("次の画面で「この提供元のアプリを許可」をオンにして戻り、もう一度「アプリの更新」を押してください。")
-                    .setPositiveButton("設定を開く", (d, w) -> a.startActivity(new Intent(
-                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))))
-                    .setNegativeButton("キャンセル", null).show();
-            return;
-        }
-        AlertDialog prog = new AlertDialog.Builder(a).setTitle("アプリの更新")
-                .setMessage("ダウンロード中…").setCancelable(false).show();
-        new Thread(() -> {
-            try {
-                byte[] apk = get(a, BASE + "slmp-monitor.apk",
-                        pct -> a.runOnUiThread(() -> prog.setMessage("ダウンロード中… " + pct + "%")));
-                a.runOnUiThread(() -> prog.setMessage("インストールの準備中…"));
-                install(a, apk);
-                a.runOnUiThread(prog::dismiss);
-            } catch (Exception e) {
-                a.runOnUiThread(() -> {
-                    prog.dismiss();
-                    if (!a.isFinishing()) fail(a, "更新できませんでした", e);
-                });
-            }
-        }).start();
-    }
-
-    private static void install(Context c, byte[] apk) throws IOException {
-        PackageInstaller pi = c.getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        sp.setAppPackageName(c.getPackageName());
-        int id = pi.createSession(sp);
-        try (PackageInstaller.Session s = pi.openSession(id)) {
-            try (OutputStream o = s.openWrite("app.apk", 0, apk.length)) {
-                o.write(apk);
-                s.fsync(o);
-            }
-            Intent i = new Intent(c, Receiver.class).setAction(ACTION_DONE);
-            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-            s.commit(PendingIntent.getBroadcast(c, id, i, fl).getIntentSender());
-        }
-    }
-
-    /** インストーラーからの結果（確認画面を出す・失敗を知らせる） */
-    public static class Receiver extends BroadcastReceiver {
-        @Override
-        public void onReceive(Context c, Intent i) {
-            int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-            if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (confirm != null) {
-                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    c.startActivity(confirm);
-                }
-            } else if (st != PackageInstaller.STATUS_SUCCESS) {
-                String m = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                Toast.makeText(c, "更新できませんでした" + (m != null ? "：" + m : ""), Toast.LENGTH_LONG).show();
-            }
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(BASE + "slmp-monitor.apk")));
+        } catch (Exception e) {
+            fail(a, "ブラウザを開けません", e);
         }
     }
 
