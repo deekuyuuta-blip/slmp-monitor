@@ -340,7 +340,7 @@ public class PanelView extends View {
 
     private void drawPart(Canvas c, Panel.Part p) {
         toScreen(p, r);
-        if (overlay && !editMode) {
+        if (overlay && !editMode && !p.own) {
             drawOverlayPart(c, p);
             return;
         }
@@ -779,6 +779,7 @@ public class PanelView extends View {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 if (!moved && Math.hypot(dx, dy) < dp(6)) return true;
                 moved = true;
+                selected.own = true;   // 動かした部品は背景の絵とずれるので自分で描く
                 float vdx = dx / scaleX, vdy = dy / scaleY;
                 if (resizing) {
                     selected.w = Math.max(Panel.GRID * 2, Panel.snap(origW + vdx));

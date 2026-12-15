@@ -547,6 +547,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         Panel.Part s = view.selected();
         if (s == null) return;
         Panel.Part c = s.copy();
+        c.own = true;
         c.x += Panel.GRID * 2;
         c.y += Panel.GRID * 2;
         panel.clamp(c);
@@ -758,6 +759,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
                 .create();
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             Panel.Part n = p.copy();
+            n.own = true;   // アプリで変えた部品は背景画像の上でも変更後の見た目で描く
             n.label = eLabel.getText().toString();
             n.action = actions[sAction.getSelectedItemPosition()];
             n.device = normalizeDevice(eDev.getText().toString());

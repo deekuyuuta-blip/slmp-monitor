@@ -59,6 +59,7 @@ class Part:
         self.setValue = "1"
         self.minOnMs = 500
         self.holdMs = 0   # 押し続け時間（GOTの「ON遅延」）。0なら押した瞬間
+        self.own = False  # アプリで追加・変更した部品。背景画像のある画面でも自分の見た目で描く
         self.onText = ""
         self.offText = ""
         self.onColor = COLORS[0]
@@ -274,6 +275,7 @@ class Part:
                 "label": self.label, "device": self.device, "lampDevice": self.lampDevice,
                 "action": self.action, "setValue": self.setValue, "minOnMs": self.minOnMs,
                 **({"holdMs": self.holdMs} if self.holdMs else {}),
+                **({"own": True} if self.own else {}),
                 "onText": self.onText, "offText": self.offText,
                 "onColor": "#%08X" % self.onColor, "offColor": "#%08X" % self.offColor,
                 "textColor": "#%08X" % self.textColor, "format": self.format,
@@ -299,6 +301,7 @@ class Part:
         p.setValue = str(o.get("setValue", "1"))
         p.minOnMs = max(0, min(5000, int(o.get("minOnMs", 500))))
         p.holdMs = max(0, min(10000, int(o.get("holdMs", 0) or 0)))
+        p.own = bool(o.get("own", False))
         p.onText = str(o.get("onText", ""))
         p.offText = str(o.get("offText", ""))
         p.onColor = _parse_color(o.get("onColor", ""), COLORS[0])

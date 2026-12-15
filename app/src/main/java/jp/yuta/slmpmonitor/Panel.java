@@ -137,6 +137,8 @@ public final class Panel {
         public int minOnMs = 500;
         /** 押し続け時間（GOTの「ON遅延」）。この時間押し続けたらONにする。0なら押した瞬間 */
         public int holdMs = 0;
+        /** アプリで追加・変更した部品。背景画像（GOTの画面）のある画面でも、自分の見た目で描く */
+        public boolean own = false;
         public String onText = "", offText = "";
         public int onColor = COLORS[0], offColor = COLORS[8], textColor = 0xFFFFFFFF;
         public MonitorItem.Format format = MonitorItem.Format.S16;
@@ -164,6 +166,7 @@ public final class Panel {
             p.setValue = setValue;
             p.minOnMs = minOnMs;
             p.holdMs = holdMs;
+            p.own = own;
             p.onText = onText;
             p.offText = offText;
             p.onColor = onColor;
@@ -556,6 +559,7 @@ public final class Panel {
         o.put("setValue", p.setValue);
         o.put("minOnMs", p.minOnMs);
         if (p.holdMs > 0) o.put("holdMs", p.holdMs);
+        if (p.own) o.put("own", true);
         o.put("onText", p.onText);
         o.put("offText", p.offText);
         o.put("onColor", String.format(Locale.ROOT, "#%08X", p.onColor));
@@ -629,6 +633,7 @@ public final class Panel {
         p.setValue = o.optString("setValue", "1");
         p.minOnMs = Math.max(0, Math.min(5000, o.optInt("minOnMs", 500)));
         p.holdMs = Math.max(0, Math.min(10000, o.optInt("holdMs", 0)));
+        p.own = o.optBoolean("own", false);
         p.onText = o.optString("onText", "");
         p.offText = o.optString("offText", "");
         p.onColor = parseColor(o.optString("onColor", ""), COLORS[0]);

@@ -18,7 +18,7 @@ import panel as pn
 import updater
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.14"
+VERSION = "1.15"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -645,7 +645,7 @@ class PanelCanvas(tk.Canvas):
         mem = self.win.app.link.mem
         fresh = self.win.app.link.fresh()
         for p in scr.parts:
-            if self.overlay and not self.edit:
+            if self.overlay and not self.edit and not p.own:
                 self.draw_overlay(p, mem, fresh)
             else:
                 self.draw_part(p, mem, fresh)
@@ -884,6 +884,7 @@ class PanelCanvas(tk.Canvas):
             kind, sx, sy, ox, oy, ow, oh = self._drag
             dx, dy = (e.x - sx) / self.scale, (e.y - sy) / self.scale
             p = self.selected
+            p.own = True   # 動かした部品は背景の絵とずれるので自分で描く
             if kind == "resize":
                 p.w = min(max(pn.GRID * 2, pn.snap(ow + dx)), self.panel.width() - p.x)
                 p.h = min(max(pn.GRID * 2, pn.snap(oh + dy)), self.panel.height() - p.y)
@@ -1381,6 +1382,7 @@ class PanelWindow(tk.Toplevel):
             p.onColor = p.offColor = pn.COLORS[3]
         n = PartDialog(self, p, panel, True).show()
         if n:
+            n.own = True
             self.cur().parts.append(n)
             self.changed = True
             self.canvas.select(n)
@@ -1397,6 +1399,7 @@ class PanelWindow(tk.Toplevel):
     def edit_part(self, p):
         n = PartDialog(self, p, self.app.panel, False).show()
         if n:
+            n.own = True   # アプリで変えた部品は背景画像の上でも変更後の見た目で描く
             parts = self.cur().parts
             if p in parts:
                 parts[parts.index(p)] = n
@@ -1412,6 +1415,7 @@ class PanelWindow(tk.Toplevel):
         if not s:
             return
         c = s.copy()
+        c.own = True
         c.x += pn.GRID * 2
         c.y += pn.GRID * 2
         self.app.panel.clamp(c)
