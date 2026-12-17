@@ -18,7 +18,7 @@ import panel as pn
 import updater
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.16"
+VERSION = "1.17"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 

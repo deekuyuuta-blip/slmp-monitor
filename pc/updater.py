@@ -102,7 +102,12 @@ def check(root, app_name, version, before_restart=None):
                 before_restart()
             except Exception:
                 pass
-        subprocess.Popen([sys.executable], close_fds=True)
+        # PyInstaller（1ファイル版）は、子プロセスに親の展開先フォルダ（_MEI…）を引き継がせる。
+        # 親が終わるとそのフォルダが消え、新しいアプリが後から部品を読めなくなるので、
+        # 引き継ぎ用の環境変数を消して、新しいexeに自分で展開し直させる。
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("_MEI", "_PYI"))}
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        subprocess.Popen([sys.executable], close_fds=True, env=env, cwd=os.path.dirname(sys.executable))
         try:
             root.destroy()
         except Exception:
