@@ -26,6 +26,14 @@ _TABLE = [
 ]
 
 
+def ascii_spec(code, number):
+    """ASCIIコードのデバイス指定（記号2文字＋番号6桁。16進のデバイスは16進）"""
+    for p, c, _, hexn in _TABLE:
+        if c == code:
+            return (p if len(p) == 2 else p + "*") + (format(number, "06X") if hexn else "%06d" % number)
+    raise ValueError("ASCIIで扱えないデバイスコード %02X" % code)
+
+
 def is_bit_code(code):
     for p, c, bit, _ in _TABLE:
         if c == code:
@@ -286,7 +294,7 @@ class _Write:
 
 class PlcClient:
     """
-    PCからPLCへSLMP（バイナリ）で読み書きしに行く。
+    PCからPLCへSLMP（バイナリ／ASCII）で読み書きしに行く。
     - 一覧・操作画面で使っているデバイスを周期的に一括読出しして、メモリへ入れる
     - 画面から書いた値は、すぐPLCへ書込む（読出しより優先）
     - 応答が来なければ0.3秒で送り直す
@@ -299,11 +307,12 @@ class PlcClient:
     WRITE_MAX_AGE = 3.0
 
     def __init__(self, mem, ip, port, udp=True, poll_ms=200, password="", devices_provider=None,
-                 on_auth_failed=None):
+                 on_auth_failed=None, ascii=False):
         self.mem = mem
         self.ip = (ip or "").strip()
         self.port = int(port)
         self.udp = udp
+        self.ascii = bool(ascii)   # GX Works3「交信データコード」がASCIIのとき
         self.poll = max(50, int(poll_ms)) / 1000.0
         self.password = password or ""
         self.devices_provider = devices_provider or (lambda: [])
@@ -356,7 +365,8 @@ class PlcClient:
     def peer_text(self):
         if not self.connected_now:
             return ""
-        return "%s:%d(%s・%s)" % (self.ip, self.port, "UDP" if self.udp else "TCP", "4E" if self._use4e else "3E")
+        return "%s:%d(%s・%s・%s)" % (self.ip, self.port, "UDP" if self.udp else "TCP", "4E" if self._use4e else "3E",
+                                    "ASCII" if self.ascii else "バイナリ")
 
     def is_fresh(self, stale_sec):
         return self.last_ok > 0 and time.time() - self.last_ok <= stale_sec
@@ -367,8 +377,8 @@ class PlcClient:
         if len(parts) != 4 or not all(p.isdigit() and 0 <= int(p) <= 255 for p in parts):
             raise IOError("設定でPLCのIPアドレスを入れてください")
         self.running = True
-        self.log("PLC %s:%d（%s）へ読みに行きます　周期 %dms" % (self.ip, self.port, "UDP" if self.udp else "TCP",
-                                                         int(self.poll * 1000)))
+        self.log("PLC %s:%d（%s・%s）へ読みに行きます　周期 %dms" % (
+            self.ip, self.port, "UDP" if self.udp else "TCP", "ASCII" if self.ascii else "バイナリ", int(self.poll * 1000)))
         self._thread = threading.Thread(target=self._loop, name="slmp-client", daemon=True)
         self._thread.start()
 
@@ -625,6 +635,58 @@ class PlcClient:
             head = b"\x50\x00"
         return head + bytes([0x00, 0xFF, 0xFF, 0x03, 0x00]) + struct.pack("<H", len(cmd)) + cmd
 
+    def _ascii_frame(self, cmd, ser):
+        """バイナリで組んだ要求を、同じ内容のASCIIの要求に直す"""
+        mon, c, sub = struct.unpack_from("<HHH", cmd, 0)
+        body = "%04X%04X%04X" % (mon, c, sub)
+        if c in (0x1630, 0x1631):
+            n = struct.unpack_from("<H", cmd, 6)[0]
+            body += "%04X" % n + cmd[8:8 + n].decode("ascii")
+        else:
+            no = cmd[6] | (cmd[7] << 8) | (cmd[8] << 16)
+            code = cmd[9]
+            count = struct.unpack_from("<H", cmd, 10)[0]
+            body += ascii_spec(code, no) + "%04X" % count
+            if c == 0x1401 and sub == 0:
+                body += "".join("%04X" % x for x in struct.unpack_from("<%dH" % count, cmd, 12))
+            elif c == 0x1401:
+                body += "".join("1" if ((cmd[12 + i // 2] >> (4 if i % 2 == 0 else 0)) & 0x0F) else "0"
+                                for i in range(count))
+        head = ("5400%04X0000" % ser) if self._use4e else "5000"
+        return (head + "00FF03FF00" + "%04X" % len(body) + body).encode("ascii")
+
+    def _from_ascii(self, a):
+        """ASCIIの応答をバイナリの応答と同じ並びに直す（形が違えば None）"""
+        try:
+            t = a.decode("ascii")
+            if self._use4e:
+                if not t.startswith("D400"):
+                    return None
+                ser = int(t[4:8], 16)
+                b = bytearray([0xD4, 0, ser & 0xFF, ser >> 8, 0, 0])
+                p = 12
+            else:
+                if not t.startswith("D000"):
+                    return None
+                b = bytearray([0xD0, 0])
+                p = 4
+            b.append(int(t[p:p + 2], 16))
+            b.append(int(t[p + 2:p + 4], 16))
+            b += struct.pack("<H", int(t[p + 4:p + 8], 16))
+            b.append(int(t[p + 8:p + 10], 16))
+            ln = int(t[p + 10:p + 14], 16)
+            rest = t[p + 14:p + 14 + ln]
+            end = int(rest[0:4], 16)
+            data = rest[4:]
+            d = bytearray()
+            if end == 0:
+                for i in range(0, len(data) - 3, 4):
+                    d += struct.pack("<H", int(data[i:i + 4], 16))
+            b += struct.pack("<HH", 2 + len(d), end) + d
+            return bytes(b)
+        except (ValueError, UnicodeDecodeError, IndexError):
+            return None
+
     def _matches(self, r, ser):
         if self._use4e:
             return len(r) >= 15 and r[0] == 0xD4 and r[1] == 0 and struct.unpack_from("<H", r, 2)[0] == ser
@@ -636,7 +698,7 @@ class PlcClient:
         while attempt <= self.RETRIES and (self.running or self.flushing):
             self._serial = (self._serial + 1) & 0xFFFF
             ser = self._serial
-            frame = self._frame(cmd, ser)
+            frame = self._ascii_frame(cmd, ser) if self.ascii else self._frame(cmd, ser)
             try:
                 resp = self._exchange_udp(frame, ser) if self.udp else self._exchange_tcp(frame, ser)
                 hl = 13 if self._use4e else 9
@@ -691,6 +753,10 @@ class PlcClient:
             except ConnectionResetError:
                 # Windowsでは ICMP Port Unreachable がこれになる
                 raise IOError("ICMP Port Unreachable（PLCがこのポートで受け付けていない）")
+            if self.ascii:
+                r = self._from_ascii(r)
+                if r is None:
+                    continue
             if self._matches(r, ser):
                 ln = struct.unpack_from("<H", r, hl - 2)[0]
                 if hl + ln <= len(r):
@@ -705,6 +771,18 @@ class PlcClient:
         s = self._sock
         s.sendall(frame)
         hl = 13 if self._use4e else 9
+        while self.ascii:
+            ah = 26 if self._use4e else 18          # ASCIIのヘッダ（データ長まで）の文字数
+            h = self._read_fully(s, ah)
+            try:
+                ln = int(h[ah - 4:ah].decode("ascii"), 16)
+            except (ValueError, UnicodeDecodeError):
+                raise IOError("想定外の応答（ASCII）")
+            r = self._from_ascii(h + self._read_fully(s, ln))
+            if r is not None and self._matches(r, ser):
+                return r
+            if not self._use4e:
+                raise IOError("想定外の応答")
         while True:
             h = self._read_fully(s, hl)
             ln = struct.unpack_from("<H", h, hl - 2)[0]

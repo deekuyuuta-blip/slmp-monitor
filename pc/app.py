@@ -18,7 +18,7 @@ import panel as pn
 import updater
 
 APP_NAME = "SLMPモニタ"
-VERSION = "1.15"
+VERSION = "1.16"
 AUTO_LOCK_SEC = 120
 FONT = "Meiryo UI" if sys.platform == "win32" else "TkDefaultFont"
 
@@ -101,7 +101,7 @@ def config_dir():
 
 
 class Store:
-    DEFAULTS = {"plcIp": "192.168.1.1", "plcPort": 5010, "plcUdp": True, "pollMs": 200,
+    DEFAULTS = {"plcIp": "192.168.1.1", "plcPort": 5010, "plcUdp": True, "plcAscii": False, "pollMs": 200,
                 "heartbeat": "D2019", "staleSec": 3, "autoLockSec": AUTO_LOCK_SEC, "autoStart": False, "openPanelOnStart": False,
                 "usePw": False, "pw": "", "showDev": True, "items": None, "panel": None, "lastDir": ""}
 
@@ -221,7 +221,7 @@ class Link:
             self.session_pw = pw
         s = self.app.store
         c = PlcClient(self.mem, s["plcIp"], int(s["plcPort"]), bool(s["plcUdp"]), int(s["pollMs"]), pw,
-                      devices_provider=self.devices,
+                      devices_provider=self.devices, ascii=bool(s["plcAscii"]),
                       on_auth_failed=lambda: self.app.root.after(0, self.forget_password))
         try:
             c.start()
@@ -349,6 +349,7 @@ class SettingsDialog(Dialog):
         self.v_ip = tk.StringVar(value=store["plcIp"])
         self.v_port = tk.StringVar(value=str(store["plcPort"]))
         self.v_udp = tk.BooleanVar(value=bool(store["plcUdp"]))
+        self.v_ascii = tk.BooleanVar(value=bool(store["plcAscii"]))
         self.v_poll = tk.StringVar(value=str(store["pollMs"]))
         self.v_usepw = tk.BooleanVar(value=bool(store["usePw"]))
         self.v_savepw = tk.BooleanVar(value=bool(store["pw"]))
@@ -365,13 +366,18 @@ class SettingsDialog(Dialog):
         self.row(r, "PLCのIPアドレス", ttk.Entry(b, textvariable=self.v_ip, width=24))
         r += 1
         self.row(r, "SLMPポート番号", ttk.Entry(b, textvariable=self.v_port, width=24),
-                 "GX Works3「Ethernetポート → 相手機器接続構成設定」のSLMP接続機器のポート（バイナリ）")
+                 "GX Works3「Ethernetポート → 相手機器接続構成設定」のSLMP接続機器のポート")
         r += 2
         pf = ttk.Frame(b)
         ttk.Radiobutton(pf, text="UDP（おすすめ）", variable=self.v_udp, value=True).pack(side="left")
         ttk.Radiobutton(pf, text="TCP", variable=self.v_udp, value=False).pack(side="left", padx=10)
         self.row(r, "プロトコル", pf)
         r += 1
+        cf = ttk.Frame(b)
+        ttk.Radiobutton(cf, text="バイナリ", variable=self.v_ascii, value=False).pack(side="left")
+        ttk.Radiobutton(cf, text="ASCII", variable=self.v_ascii, value=True).pack(side="left", padx=10)
+        self.row(r, "交信データコード", cf, "GX Works3「自ノード設定」の交信データコードと同じにする")
+        r += 2
         self.row(r, "読出し周期（ms）", ttk.Entry(b, textvariable=self.v_poll, width=24),
                  "50〜5000。応答がなければ0.3秒で送り直します")
         r += 2
@@ -475,6 +481,7 @@ class SettingsDialog(Dialog):
             s["pw"] = ""
         s["usePw"] = self.v_usepw.get()
         s["plcIp"], s["plcPort"], s["plcUdp"], s["pollMs"] = ip, port, self.v_udp.get(), poll
+        s["plcAscii"] = self.v_ascii.get()
         s["heartbeat"], s["staleSec"] = hb, stale
         s["autoLockSec"] = lock
         s["autoStart"], s["openPanelOnStart"] = self.v_auto.get(), self.v_panel.get()
@@ -1861,7 +1868,8 @@ class App:
 
     def update_info(self):
         s = self.store
-        self.lbl_plc.configure(text="PLC: %s：%s（%s）%s" % (s["plcIp"], s["plcPort"], "UDP" if s["plcUdp"] else "TCP",
+        self.lbl_plc.configure(text="PLC: %s：%s（%s・%s）%s" % (s["plcIp"], s["plcPort"], "UDP" if s["plcUdp"] else "TCP",
+                                                            "ASCII" if s["plcAscii"] else "バイナリ",
                                                             "　リモートパスワード使用" if s["usePw"] else ""))
         self.btn_start.configure(text="通信停止" if self.link.running() else "通信開始")
 
