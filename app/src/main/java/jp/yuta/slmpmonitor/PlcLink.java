@@ -401,6 +401,20 @@ public final class PlcLink {
         ssidNetwork = null;
     }
 
+    /** 今、PLCと同じネットワークにつながっていれば true */
+    public static boolean onPlcSubnetNow(String plcIp) {
+        return plcIp != null && app != null && onPlcSubnet(plcIp);
+    }
+
+    /** Wi-Fiをつなぎ直して通信をやり直す（操作画面の●から）。指定のWi-Fiがあれば接続の確認からやり直す */
+    public static void reconnect(final android.app.Activity a, final int port, final String plcIp) {
+        stop();
+        notifyListeners("Wi-Fiをつなぎ直しています…");
+        main.postDelayed(() -> {
+            if (!a.isFinishing()) startWithPassword(a, port, plcIp);
+        }, 1000);
+    }
+
     public static void start(final int port, final String plcIp) {
         if (server != null || starting) return;
         if (password() == null) {

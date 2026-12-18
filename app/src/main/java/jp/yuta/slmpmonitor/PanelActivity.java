@@ -88,9 +88,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         status.setTextSize(13);
         status.setTypeface(Typeface.DEFAULT_BOLD);
         status.setPadding(dp(10), 0, dp(4), 0);
-        status.setOnClickListener(v -> {
-            if (!PlcLink.isRunning() && !PlcLink.isStarting()) PlcLink.startWithPassword(this, store.port(), store.plcIp());
-        });
+        status.setOnClickListener(v -> onStatusTapped());
         runBar.addView(status, new LinearLayout.LayoutParams(0, -2, 1f));
         lockBtn = new Button(this);
         lockBtn.setOnClickListener(v -> setUnlocked(!unlocked));
@@ -143,10 +141,7 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         miniStatus.setText("●");
         miniStatus.setTextSize(16);
         miniStatus.setPadding(dp(4), 0, dp(4), 0);
-        miniStatus.setOnClickListener(v -> {
-            if (!PlcLink.isRunning() && !PlcLink.isStarting()) PlcLink.startWithPassword(this, store.port(), store.plcIp());
-            else message(status.getText().toString());
-        });
+        miniStatus.setOnClickListener(v -> onStatusTapped());
         mini.addView(miniStatus);
         miniLock = new Button(this, null, android.R.attr.borderlessButtonStyle);
         miniLock.setTextSize(16);
@@ -292,7 +287,49 @@ public class PanelActivity extends Activity implements PanelView.Host, PlcLink.L
         }
     }
 
+    /** ●（通信状態）を押したとき：止まっている・切れているなら、Wi-Fiをつなぎ直して再開できるようにする */
+    private void onStatusTapped() {
+        if (PlcLink.isStarting()) {
+            message("通信を開始しています…");
+            return;
+        }
+        if (!PlcLink.isRunning()) {
+            PlcLink.startWithPassword(this, store.port(), store.plcIp());
+            return;
+        }
+        if (statusOk) {
+            message(status.getText().toString());
+            return;
+        }
+        String ssid = prefs.getString("wifiSsid", "").trim();
+        new AlertDialog.Builder(this)
+                .setTitle("通信が切れています")
+                .setMessage(status.getText() + "\n\nWi-Fi" + (ssid.isEmpty() ? "" : "「" + ssid + "」")
+                        + "につなぎ直して、通信をやり直しますか？"
+                        + (ssid.isEmpty() ? "\n（つなぐWi-Fiを設定画面で決めておくと、自動でそのWi-Fiにつなぎます）" : ""))
+                .setPositiveButton("Wi-Fi再接続", (d, w) -> {
+                    view.releaseMomentary();
+                    PlcLink.reconnect(this, store.port(), store.plcIp());
+                    if (ssid.isEmpty() && !PlcLink.onPlcSubnetNow(store.plcIp())) openWifiPanel();
+                })
+                .setNeutralButton("Wi-Fi設定", (d, w) -> openWifiPanel())
+                .setNegativeButton("キャンセル", null)
+                .show();
+    }
+
+    private void openWifiPanel() {
+        try {
+            startActivity(new Intent(android.os.Build.VERSION.SDK_INT >= 29
+                    ? android.provider.Settings.Panel.ACTION_WIFI : android.provider.Settings.ACTION_WIFI_SETTINGS));
+        } catch (Exception e) {
+            message("Wi-Fiの設定を開けません");
+        }
+    }
+
+    private boolean statusOk;
+
     private void setStatus(String s, int color) {
+        statusOk = color == 0xFF69F0AE;
         if (!s.contentEquals(status.getText())) status.setText(s);
         status.setTextColor(color);
         if (miniStatus != null) miniStatus.setTextColor(color);
