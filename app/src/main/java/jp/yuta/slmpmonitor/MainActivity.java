@@ -50,6 +50,7 @@ public class MainActivity extends Activity implements PlcLink.Listener {
     private final List<Row> rows = new ArrayList<>();
 
     private Button startBtn;
+    private Button updateBtn;
     private TextView ipText, statusText;
     private Switch unlockSwitch;
     private LinearLayout listLayout;
@@ -99,7 +100,16 @@ public class MainActivity extends Activity implements PlcLink.Listener {
         settings.setText("⚙ 設定");
         settings.setOnClickListener(v -> openSettings());
         r1.addView(settings);
+        updateBtn = new Button(this);
+        updateBtn.setText("アプリの更新");
+        updateBtn.setOnClickListener(v -> Updater.check(this));
+        r1.addView(updateBtn);
         root.addView(r1);
+        // 新しい版があるかだけ、こっそり調べてボタンに出す
+        Updater.peek(this, name -> {
+            updateBtn.setText("⬆ 更新あり " + name);
+            updateBtn.setTextColor(0xFFFFD54F);
+        });
 
         Button panel = new Button(this);
         panel.setText("▶ 操作画面を開く");

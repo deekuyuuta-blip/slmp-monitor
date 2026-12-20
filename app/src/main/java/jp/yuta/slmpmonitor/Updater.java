@@ -29,6 +29,29 @@ public final class Updater {
     private Updater() {
     }
 
+    public interface OnNewer {
+        void on(String name);
+    }
+
+    /** 新しい版があるかだけ調べる（何も表示しない）。あれば UIスレッドで知らせる */
+    public static void peek(Activity a, OnNewer cb) {
+        new Thread(() -> {
+            try {
+                String[] v = new String(get(a, BASE + "version.txt", null), StandardCharsets.UTF_8).trim().split("\\s+");
+                int code = Integer.parseInt(v[0]);
+                int my = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode;
+                if (code > my) {
+                    String name = v.length > 1 ? v[1] : "";
+                    a.runOnUiThread(() -> {
+                        if (!a.isFinishing()) cb.on(name);
+                    });
+                }
+            } catch (Exception ignored) {
+                // インターネットにつながらないときは何もしない
+            }
+        }).start();
+    }
+
     /** 更新を確認し、新しい版があれば確認のうえインストールする */
     public static void check(Activity a) {
         AlertDialog wait = new AlertDialog.Builder(a).setTitle("アプリの更新")
