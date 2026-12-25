@@ -330,7 +330,7 @@ public final class PlcClient extends Link {
             } catch (IOException e) {
                 failStreak++;
                 connectedNow = false;
-                addLog("通信エラー: " + e.getMessage());
+                addLog("通信エラー: " + e.getMessage() + "（電波 " + PlcLink.wifiSignal() + "）");
                 closeSockets();
                 if (!everOk) {
                     use4E = !use4E;

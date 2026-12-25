@@ -141,6 +141,20 @@ public final class PlcLink {
                         }
                     });
                 }
+
+                @Override
+                public void onCapabilitiesChanged(android.net.Network network, android.net.NetworkCapabilities nc) {
+                    int r = rssiOf(nc);
+                    if (r != 0) wifiRssi = r;
+                }
+
+                @Override
+                public void onLost(android.net.Network network) {
+                    main.post(() -> {
+                        if (server != null) server.note("Wi-Fiが切れました（直前の電波 " + wifiSignal() + "）。つながり次第、自動で再開します");
+                        wifiRssi = 0;
+                    });
+                }
             };
             // requestNetwork にすると、通信中はこのWi-Fiを「使用中」としてAndroidに伝えられる。
             // インターネットのないWi-Fi（PLC用の無線ルーター）でも、Androidが勝手に切ったり
@@ -158,6 +172,25 @@ public final class PlcLink {
         }
     }
 
+    /** 最後にわかった電波の強さ dBm（0＝不明）。切れた原因を調べるためログに出す */
+    private static volatile int wifiRssi = 0;
+
+    private static int rssiOf(android.net.NetworkCapabilities nc) {
+        if (android.os.Build.VERSION.SDK_INT < 29 || !(nc.getTransportInfo() instanceof android.net.wifi.WifiInfo)) return 0;
+        int r = ((android.net.wifi.WifiInfo) nc.getTransportInfo()).getRssi();
+        return r < 0 && r > -127 ? r : 0;
+    }
+
+    /** 電波の強さの表示（例: -72dBm 弱い） */
+    static String wifiSignal() {
+        int r = wifiRssi;
+        if (r == 0) return "不明";
+        return r + "dBm " + (r >= -60 ? "強い" : r >= -70 ? "普通" : r >= -78 ? "弱い" : "とても弱い");
+    }
+
+    /** 画面を消している間も省電力を止めるためのロック（LOW_LATENCY は画面が点いているときしか効かない） */
+    private static android.net.wifi.WifiManager.WifiLock wifiLockBg;
+
     /** 通信中はWi-Fiの省電力を抑える（応答が数百ms遅れるのを防ぐ） */
     @SuppressWarnings("deprecation")
     private static void holdWifi(boolean on) {
@@ -171,9 +204,15 @@ public final class PlcLink {
                             : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
                     wifiLock = wm.createWifiLock(mode, "slmp-monitor");
                     wifiLock.setReferenceCounted(false);
+                    wifiLockBg = wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "slmp-monitor-bg");
+                    wifiLockBg.setReferenceCounted(false);
                 }
                 if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
-            } else if (wifiLock != null && wifiLock.isHeld()) {
+                if (wifiLockBg != null && !wifiLockBg.isHeld()) wifiLockBg.acquire();
+                return;
+            }
+            if (wifiLockBg != null && wifiLockBg.isHeld()) wifiLockBg.release();
+            if (wifiLock != null && wifiLock.isHeld()) {
                 wifiLock.release();
             }
         } catch (RuntimeException ignored) {
@@ -369,7 +408,9 @@ public final class PlcLink {
             @Override
             public void onLost(android.net.Network network) {
                 main.post(() -> {
-                    if (network.equals(ssidNetwork)) ssidNetwork = null;
+                    if (!network.equals(ssidNetwork)) return;
+                    ssidNetwork = null;
+                    main.postDelayed(() -> rejoinSsid(ssid, pass, 1), 3000);
                 });
             }
 
@@ -388,6 +429,20 @@ public final class PlcLink {
             ssidCallback = null;
             notifyListeners("Wi-Fiに接続できません: " + e.getMessage());
         }
+    }
+
+    /** 通信中に指定のWi-Fiが切れたら、つなぎ直しを頼む（3回まで。確認の画面が出続けないように） */
+    private static void rejoinSsid(final String ssid, final String pass, final int count) {
+        final Link s = server;
+        if (s == null || ssidNetwork != null || onPlcSubnet(serverPlcIp)) return;   // 止めた・もう戻っている
+        if (count > 3) {
+            s.note("Wi-Fi「" + ssid + "」に戻れません。右下（上）の●から「Wi-Fi再接続」を押してください");
+            return;
+        }
+        s.note("Wi-Fi「" + ssid + "」へつなぎ直しています（" + count + "回目）");
+        releaseSsid();
+        requestSsid(ssid, pass, () -> bindToWifi(true));
+        main.postDelayed(() -> rejoinSsid(ssid, pass, count + 1), 65_000);
     }
 
     private static void releaseSsid() {
